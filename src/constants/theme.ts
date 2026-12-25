@@ -24,6 +24,20 @@ export const Colors = {
   },
 } as const;
 
+export const AttendancePalette = {
+  deepTeal: '#153E46',
+  darkTeal: '#102F36',
+  champagneGold: '#D1A66B',
+  softGold: '#E5C99F',
+  ivory: '#F7F3EA',
+  whiteSurface: '#FFFFFF',
+  primaryText: '#24343A',
+  secondaryText: '#78878A',
+  border: '#E6E1D8',
+  error: '#C65353',
+  success: '#27866A',
+} as const;
+
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
