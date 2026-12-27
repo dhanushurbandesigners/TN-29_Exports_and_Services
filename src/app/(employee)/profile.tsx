@@ -4,7 +4,10 @@ import { SymbolView } from 'expo-symbols';
 import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useSession } from '@/auth/session';
 import { AttendancePalette } from '@/constants/theme';
+import { EmployeeWorkspaceState } from '@/components/employee/employee-workspace-state';
+import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
 
 type IconName =
   | 'profile'
@@ -42,30 +45,6 @@ const SYMBOLS = {
     web: 'logout',
   },
 } as const;
-
-const EMPLOYEE = {
-  name: 'Jordan Lee',
-  initials: 'JL',
-  employeeId: 'EMP0842',
-  designation: 'Senior Operations Associate',
-  email: 'jordan.lee@example.com',
-  phone: '+1 (555) 018-2046',
-  department: 'Operations',
-  manager: 'Priya Shah',
-  joiningDate: 'Mar 14, 2022',
-};
-
-const PERSONAL_INFORMATION: ProfileRowData[] = [
-  { icon: 'mail', label: 'Email address', value: EMPLOYEE.email },
-  { icon: 'phone', label: 'Phone number', value: EMPLOYEE.phone },
-];
-
-const WORK_INFORMATION: ProfileRowData[] = [
-  { icon: 'department', label: 'Department', value: EMPLOYEE.department },
-  { icon: 'work', label: 'Designation', value: EMPLOYEE.designation },
-  { icon: 'manager', label: 'Reporting manager', value: EMPLOYEE.manager },
-  { icon: 'calendar', label: 'Joining date', value: EMPLOYEE.joiningDate },
-];
 
 const ACCOUNT_SETTINGS = [
   {
@@ -107,7 +86,38 @@ function AppSymbol({
 
 export default function EmployeeProfileScreen() {
   const router = useRouter();
+  const { signOut } = useSession();
+  const { workspace, isHydrated } = useCurrentEmployeeWorkspace();
   const reduceMotion = useReducedMotion();
+  const employee = workspace?.employee;
+  const initials = employee?.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('') ?? '';
+  const personalInformation: ProfileRowData[] = employee
+    ? [
+        { icon: 'mail', label: 'Email address', value: employee.email },
+        { icon: 'phone', label: 'Phone number', value: employee.phone },
+      ]
+    : [];
+  const workInformation: ProfileRowData[] = employee
+    ? [
+        { icon: 'department', label: 'Department', value: employee.department },
+        { icon: 'work', label: 'Designation', value: employee.designation },
+        { icon: 'manager', label: 'Reporting manager', value: 'Not specified' },
+        {
+          icon: 'calendar',
+          label: 'Joining date',
+          value: new Date(`${employee.joiningDate}T12:00:00`).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+        },
+      ]
+    : [];
 
   const confirmLogout = () => {
     Alert.alert('Sign out', 'Return to the sign-in screen?', [
@@ -115,13 +125,20 @@ export default function EmployeeProfileScreen() {
       {
         text: 'Sign Out',
         style: 'destructive',
-        onPress: () => router.replace('/(auth)/login'),
+        onPress: () => {
+          signOut();
+          router.replace('/(auth)/login');
+        },
       },
     ]);
   };
 
   const entrance = (delay: number) =>
     reduceMotion ? undefined : FadeInUp.delay(delay).duration(380);
+
+  if (!isHydrated || !workspace || !employee) {
+    return <EmployeeWorkspaceState loading={!isHydrated} />;
+  }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -147,18 +164,18 @@ export default function EmployeeProfileScreen() {
               style={styles.avatar}
               accessible
               accessibilityRole="image"
-              accessibilityLabel={`Employee initials for ${EMPLOYEE.name}`}>
-              <Text style={styles.avatarText}>{EMPLOYEE.initials}</Text>
+              accessibilityLabel={`Employee initials for ${employee.name}`}>
+              <Text style={styles.avatarText}>{initials}</Text>
             </View>
             <View style={styles.identityCopy}>
-              <Text style={styles.employeeName}>{EMPLOYEE.name}</Text>
-              <Text style={styles.designation}>{EMPLOYEE.designation}</Text>
+              <Text style={styles.employeeName}>{employee.name}</Text>
+              <Text style={styles.designation}>{employee.designation}</Text>
             </View>
           </View>
           <View style={styles.profileDivider} />
           <View style={styles.employeeIdRow}>
             <Text style={styles.employeeIdLabel}>EMPLOYEE ID</Text>
-            <Text style={styles.employeeId}>{EMPLOYEE.employeeId}</Text>
+            <Text style={styles.employeeId}>{employee.employeeId}</Text>
           </View>
         </Animated.View>
 
@@ -166,7 +183,7 @@ export default function EmployeeProfileScreen() {
           <ProfileInfoSection
             title="Personal Information"
             subtitle="Contact details"
-            rows={PERSONAL_INFORMATION}
+            rows={personalInformation}
           />
         </Animated.View>
 
@@ -174,7 +191,7 @@ export default function EmployeeProfileScreen() {
           <ProfileInfoSection
             title="Work Information"
             subtitle="Organization details"
-            rows={WORK_INFORMATION}
+            rows={workInformation}
           />
         </Animated.View>
 
@@ -366,7 +383,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   designation: {
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: AttendancePalette.whiteOverlayStrong,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -374,7 +391,7 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     marginTop: 17,
     marginBottom: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: AttendancePalette.whiteOverlayMuted,
   },
   employeeIdRow: {
     flexDirection: 'row',
@@ -382,7 +399,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   employeeIdLabel: {
-    color: 'rgba(255, 255, 255, 0.72)',
+    color: AttendancePalette.whiteOverlayMedium,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 1,
@@ -508,10 +525,10 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: AttendancePalette.whiteSurface,
     borderWidth: 1,
-    borderColor: '#E8C9C5',
+    borderColor: AttendancePalette.dangerBorder,
   },
   logoutButtonPressed: {
-    backgroundColor: '#FBF1EF',
+    backgroundColor: AttendancePalette.absentTint,
   },
   logoutText: {
     color: AttendancePalette.error,

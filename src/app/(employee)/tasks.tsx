@@ -16,23 +16,14 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AttendancePalette } from '@/constants/theme';
+import { EmployeeWorkspaceState } from '@/components/employee/employee-workspace-state';
+import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
+import type { TaskPriority, TaskStatus, WorkTask } from '@/store/app-store';
 
-type TaskStatus = 'Assigned' | 'In Progress' | 'Submitted' | 'Completed';
-type TaskPriority = 'High' | 'Medium' | 'Low';
 type TaskFilter = 'All' | TaskStatus | 'Overdue';
 type IconName = 'tasks' | 'clock' | 'calendar' | 'inbox' | 'check';
 
-type TaskRecord = {
-  id: string;
-  title: string;
-  description: string;
-  assignedDate: string;
-  dueDate: string;
-  dueDateISO: string;
-  priority: TaskPriority;
-  status: TaskStatus;
-  progress: number;
-};
+type TaskRecord = WorkTask;
 
 const SYMBOLS = {
   tasks: { ios: 'checklist', android: 'task_alt', web: 'task_alt' },
@@ -42,116 +33,27 @@ const SYMBOLS = {
   check: { ios: 'checkmark', android: 'check', web: 'check' },
 } as const;
 
-const TASKS: TaskRecord[] = [
-  {
-    id: 'WRK-2607',
-    title: 'Review monthly attendance report',
-    description: 'Verify team hours and prepare the monthly summary for approval.',
-    assignedDate: 'Dec 18, 2026',
-    dueDate: 'Dec 27, 2026',
-    dueDateISO: '2026-12-27',
-    priority: 'High',
-    status: 'In Progress',
-    progress: 68,
-  },
-  {
-    id: 'WRK-2606',
-    title: 'Update equipment inventory',
-    description: 'Confirm assigned devices and reconcile the office inventory list.',
-    assignedDate: 'Dec 19, 2026',
-    dueDate: 'Dec 29, 2026',
-    dueDateISO: '2026-12-29',
-    priority: 'Medium',
-    status: 'Assigned',
-    progress: 0,
-  },
-  {
-    id: 'WRK-2605',
-    title: 'Complete workplace safety checklist',
-    description: 'Inspect shared work areas and submit the completed safety checklist.',
-    assignedDate: 'Dec 16, 2026',
-    dueDate: 'Dec 24, 2026',
-    dueDateISO: '2026-12-24',
-    priority: 'High',
-    status: 'Submitted',
-    progress: 100,
-  },
-  {
-    id: 'WRK-2604',
-    title: 'Prepare onboarding materials',
-    description: 'Organize orientation documents for the incoming team members.',
-    assignedDate: 'Dec 12, 2026',
-    dueDate: 'Dec 22, 2026',
-    dueDateISO: '2026-12-22',
-    priority: 'Low',
-    status: 'Completed',
-    progress: 100,
-  },
-  {
-    id: 'WRK-2603',
-    title: 'Review updated shift schedule',
-    description: 'Check the proposed shift rotation and share any availability notes.',
-    assignedDate: 'Dec 20, 2026',
-    dueDate: 'Dec 30, 2026',
-    dueDateISO: '2026-12-30',
-    priority: 'Medium',
-    status: 'In Progress',
-    progress: 42,
-  },
-  {
-    id: 'WRK-2602',
-    title: 'Read information security guidelines',
-    description: 'Review the latest company security guidance and acknowledgement.',
-    assignedDate: 'Dec 20, 2026',
-    dueDate: 'Jan 05, 2027',
-    dueDateISO: '2027-01-05',
-    priority: 'Low',
-    status: 'Assigned',
-    progress: 0,
-  },
-  {
-    id: 'WRK-2601',
-    title: 'Submit weekly work summary',
-    description: 'Provide a concise overview of completed work for this week.',
-    assignedDate: 'Dec 10, 2026',
-    dueDate: 'Dec 17, 2026',
-    dueDateISO: '2026-12-17',
-    priority: 'Medium',
-    status: 'Completed',
-    progress: 100,
-  },
-  {
-    id: 'WRK-2600',
-    title: 'Submit workstation inspection summary',
-    description: 'Share the outstanding inspection notes with the operations team.',
-    assignedDate: 'Dec 20, 2026',
-    dueDate: 'Dec 23, 2026',
-    dueDateISO: '2026-12-23',
-    priority: 'High',
-    status: 'In Progress',
-    progress: 35,
-  },
-];
-
 const TASK_FILTERS: TaskFilter[] = [
   'All',
   'Assigned',
   'In Progress',
   'Submitted',
   'Completed',
+  'Rejected',
   'Overdue',
 ];
 
 const STATUS_COLORS: Record<TaskStatus, string> = {
   Assigned: AttendancePalette.secondaryText,
-  'In Progress': AttendancePalette.deepTeal,
-  Submitted: '#8A6A36',
+  'In Progress': AttendancePalette.primary,
+  Submitted: AttendancePalette.submitted,
   Completed: AttendancePalette.success,
+  Rejected: AttendancePalette.error,
 };
 
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
   High: AttendancePalette.error,
-  Medium: '#9A733A',
+  Medium: AttendancePalette.mediumPriority,
   Low: AttendancePalette.secondaryText,
 };
 
@@ -204,14 +106,24 @@ function normalizeTaskFilter(filter: string | string[] | undefined): TaskFilter 
   return TASK_FILTERS.find((option) => option === candidate) ?? 'All';
 }
 
-function getTaskCount(status: TaskFilter, today: Date) {
-  if (status === 'All') return TASKS.length;
-  if (status === 'Overdue') return TASKS.filter((task) => isOverdue(task, today)).length;
-  return TASKS.filter((task) => task.status === status).length;
+function getTaskCount(status: TaskFilter, today: Date, tasks: TaskRecord[]) {
+  if (status === 'All') return tasks.length;
+  if (status === 'Overdue') return tasks.filter((task) => isOverdue(task, today)).length;
+  return tasks.filter((task) => task.status === status).length;
+}
+
+function formatTaskDate(value: string): string {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+  });
 }
 
 export default function EmployeeTasksScreen() {
   const reduceMotion = useReducedMotion();
+  const { workspace, isHydrated } = useCurrentEmployeeWorkspace();
   const { filter: routeFilter } = useLocalSearchParams<{ filter?: string | string[] }>();
   const [selectedFilter, setSelectedFilter] = useState<TaskFilter>(() =>
     normalizeTaskFilter(routeFilter),
@@ -279,12 +191,17 @@ export default function EmployeeTasksScreen() {
 
   const visibleTasks =
     selectedFilter === 'All'
-      ? TASKS
+      ? workspace?.tasks ?? []
       : selectedFilter === 'Overdue'
-        ? TASKS.filter((task) => isOverdue(task, today))
-        : TASKS.filter((task) => task.status === selectedFilter);
-  const inProgressCount = getTaskCount('In Progress', today);
-  const completedCount = getTaskCount('Completed', today);
+        ? (workspace?.tasks ?? []).filter((task) => isOverdue(task, today))
+        : (workspace?.tasks ?? []).filter((task) => task.status === selectedFilter);
+  const tasks = workspace?.tasks ?? [];
+  const inProgressCount = getTaskCount('In Progress', today, tasks);
+  const completedCount = getTaskCount('Completed', today, tasks);
+
+  if (!isHydrated || !workspace) {
+    return <EmployeeWorkspaceState loading={!isHydrated} />;
+  }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -304,7 +221,7 @@ export default function EmployeeTasksScreen() {
         </Animated.View>
 
         <Animated.View style={[styles.summaryCard, summaryStyle]}>
-          <SummaryMetric label="Total Tasks" value={TASKS.length} emphasis />
+          <SummaryMetric label="Total Tasks" value={tasks.length} emphasis />
           <View style={styles.summaryDivider} />
           <SummaryMetric label="In Progress" value={inProgressCount} />
           <View style={styles.summaryDivider} />
@@ -326,14 +243,14 @@ export default function EmployeeTasksScreen() {
                   onPress={() => setSelectedFilter(filter)}
                   style={[styles.filterTab, isSelected && styles.filterTabSelected]}
                   accessibilityRole="tab"
-                  accessibilityLabel={`${filter}, ${getTaskCount(filter, today)} tasks`}
+                  accessibilityLabel={`${filter}, ${getTaskCount(filter, today, tasks)} tasks`}
                   accessibilityState={{ selected: isSelected }}>
                   <Text style={[styles.filterText, isSelected && styles.filterTextSelected]}>
                     {filter}
                   </Text>
                   <Text
                     style={[styles.filterCount, isSelected && styles.filterCountSelected]}>
-                    {getTaskCount(filter, today)}
+                    {getTaskCount(filter, today, tasks)}
                   </Text>
                 </Pressable>
               );
@@ -439,11 +356,11 @@ function TaskCard({
       <View style={styles.taskMeta}>
         <View style={styles.metaItem}>
           <AppSymbol name="calendar" color={AttendancePalette.secondaryText} size={13} />
-          <Text style={styles.metaText}>Assigned {task.assignedDate}</Text>
+          <Text style={styles.metaText}>Assigned {formatTaskDate(task.assignedDateISO)}</Text>
         </View>
         <View style={styles.metaItem}>
           <AppSymbol name="clock" color={AttendancePalette.secondaryText} size={13} />
-          <Text style={styles.metaText}>Due {task.dueDate}</Text>
+          <Text style={styles.metaText}>Due {formatTaskDate(task.dueDateISO)}</Text>
         </View>
       </View>
 
@@ -575,7 +492,7 @@ const styles = StyleSheet.create({
     color: AttendancePalette.softGold,
   },
   summaryLabel: {
-    color: 'rgba(247, 243, 234, 0.78)',
+    color: AttendancePalette.backgroundOverlayStrong,
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -583,7 +500,7 @@ const styles = StyleSheet.create({
   summaryDivider: {
     width: StyleSheet.hairlineWidth,
     height: 42,
-    backgroundColor: 'rgba(247, 243, 234, 0.22)',
+    backgroundColor: AttendancePalette.whiteOverlayDivider,
   },
   filterSection: {
     gap: 10,
@@ -634,7 +551,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   filterCountSelected: {
-    backgroundColor: 'rgba(247, 243, 234, 0.18)',
+    backgroundColor: AttendancePalette.backgroundOverlayLight,
     color: AttendancePalette.softGold,
   },
   taskList: {
@@ -694,16 +611,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 9,
-    backgroundColor: '#EDF2F1',
+    backgroundColor: AttendancePalette.neutralTint,
   },
   statusBadgeSubmitted: {
-    backgroundColor: '#F5ECD9',
+    backgroundColor: AttendancePalette.submittedTint,
   },
   statusBadgeCompleted: {
-    backgroundColor: '#E8F2ED',
+    backgroundColor: AttendancePalette.presentTint,
   },
   statusBadgeOverdue: {
-    backgroundColor: '#F7EAEA',
+    backgroundColor: AttendancePalette.absentTint,
   },
   statusBadgeText: {
     fontSize: 13,

@@ -28,11 +28,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#102F36",
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
-          }
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/images/tn29-logo.png",
+          "imageWidth": 220,
+          "resizeMode": "contain"
         }
       ],
       "expo-sharing"

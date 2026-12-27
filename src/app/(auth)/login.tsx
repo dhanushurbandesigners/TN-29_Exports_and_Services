@@ -23,7 +23,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { useSession } from '@/auth/session';
+import { getDashboardRoute } from '@/auth/prototype-authentication';
 import { AttendancePalette } from '@/constants/theme';
+import { useAppStore } from '@/store/app-store';
 
 const FONT_FAMILY = Platform.select({
   ios: 'system-ui',
@@ -32,6 +35,7 @@ const FONT_FAMILY = Platform.select({
 });
 
 const APP_VERSION = '1.0.0';
+const LOGIN_LOGO = require('../../../assets/images/tn29-logo.png');
 const EMPLOYEE_ID_PATTERN = /^EMP\d{3,10}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ENTRANCE_SPRING = {
@@ -61,6 +65,8 @@ function getPasswordError(value: string) {
 }
 
 export default function LoginScreen() {
+  const { signIn } = useSession();
+  const hasHydrated = useAppStore((state) => state.hasHydrated);
   const reduceMotion = useReducedMotion();
   const [employeeId, setEmployeeId] = useState('');
   const [password, setPassword] = useState('');
@@ -208,7 +214,25 @@ export default function LoginScreen() {
       return;
     }
 
-    router.replace('/(employee)/dashboard');
+    if (!hasHydrated) {
+      setNotice('Preparing account records. Please try again in a moment.');
+      return;
+    }
+
+    const identity = useAppStore
+      .getState()
+      .authenticate(normalizedIdentifier, password);
+    if (!identity) {
+      setNotice('Invalid email or password');
+      return;
+    }
+
+    signIn({
+      role: identity.role,
+      subject: normalizedIdentifier,
+      ...(identity.role === 'employee' ? { employeeKey: identity.employeeKey } : {}),
+    });
+    router.replace(getDashboardRoute(identity.role));
   };
 
   const handleEmployeeIdChange = (value: string) => {
@@ -248,18 +272,12 @@ export default function LoginScreen() {
             <View style={styles.brandBlock}>
               <Animated.View style={[styles.logoGlow, logoGlowStyle]} />
               <Animated.View style={[styles.logoTile, logoStyle]}>
-                <View style={styles.calendarCard}>
-                  <View style={styles.calendarHeader} />
-                  <View style={styles.calendarGrid}>
-                    <View style={styles.calendarDot} />
-                    <View style={styles.calendarLine} />
-                    <View style={styles.calendarDot} />
-                    <View style={[styles.calendarLine, styles.calendarLineShort]} />
-                  </View>
-                </View>
-                <View style={styles.checkBadge}>
-                  <Text style={styles.checkMark}>✓</Text>
-                </View>
+                <Animated.Image
+                  source={LOGIN_LOGO}
+                  resizeMode="contain"
+                  accessibilityLabel="TN29 Exports & Services"
+                  style={styles.logoImage}
+                />
               </Animated.View>
 
               <View style={styles.headingBlock}>
@@ -428,7 +446,10 @@ export default function LoginScreen() {
                     onPress={handleSignIn}
                     onPressIn={handleButtonPressIn}
                     onPressOut={handleButtonPressOut}
-                    style={styles.signInButton}
+                    style={({ pressed }) => [
+                      styles.signInButton,
+                      pressed && styles.signInButtonPressed,
+                    ]}
                     accessibilityRole="button"
                     accessibilityLabel="Sign in">
                     <Text style={styles.signInText}>Sign In</Text>
@@ -478,81 +499,31 @@ const styles = StyleSheet.create({
   },
   logoGlow: {
     position: 'absolute',
-    top: -20,
-    width: 108,
-    height: 108,
-    borderRadius: 54,
-    backgroundColor: AttendancePalette.champagneGold,
+    top: -10,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: AttendancePalette.tint,
   },
   logoTile: {
-    width: 68,
-    height: 68,
-    borderRadius: 22,
-    backgroundColor: AttendancePalette.deepTeal,
+    width: 160,
+    height: 160,
+    borderRadius: 24,
+    backgroundColor: AttendancePalette.whiteSurface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 40,
+    marginBottom: 22,
     position: 'relative',
     zIndex: 1,
-    shadowColor: AttendancePalette.darkTeal,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    elevation: 5,
+    shadowColor: AttendancePalette.primaryText,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  calendarCard: {
-    width: 31,
-    height: 34,
-    borderRadius: 7,
-    backgroundColor: AttendancePalette.whiteSurface,
-    overflow: 'hidden',
-  },
-  calendarHeader: {
-    height: 8,
-    backgroundColor: AttendancePalette.softGold,
-  },
-  calendarGrid: {
-    paddingHorizontal: 6,
-    paddingTop: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 4,
-  },
-  calendarDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: AttendancePalette.champagneGold,
-  },
-  calendarLine: {
-    width: 9,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: AttendancePalette.border,
-  },
-  calendarLineShort: {
-    width: 6,
-  },
-  checkBadge: {
-    position: 'absolute',
-    right: 7,
-    bottom: 7,
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: AttendancePalette.champagneGold,
-    borderWidth: 2,
-    borderColor: AttendancePalette.darkTeal,
-  },
-  checkMark: {
-    color: AttendancePalette.darkTeal,
-    fontFamily: FONT_FAMILY,
-    fontSize: 10,
-    lineHeight: 12,
-    fontWeight: '700',
+  logoImage: {
+    width: 140,
+    height: 140,
   },
   headingBlock: {
     alignItems: 'center',
@@ -793,6 +764,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 11,
     elevation: 4,
+  },
+  signInButtonPressed: {
+    backgroundColor: AttendancePalette.pressed,
   },
   signInText: {
     color: AttendancePalette.whiteSurface,
