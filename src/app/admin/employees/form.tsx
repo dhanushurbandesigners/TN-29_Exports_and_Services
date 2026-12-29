@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DateField, startOfLocalDay, toLocalDateKey } from '@/components/ui/date-field';
 import { AttendancePalette } from '@/constants/theme';
 import { useAppStore } from '@/store/app-store';
 
@@ -122,7 +123,10 @@ export default function AdminEmployeeFormScreen() {
       return 'Enter a valid email address.';
     }
     if (!isValidDate(fields.joiningDate.trim())) {
-      return 'Enter the joining date in YYYY-MM-DD format.';
+      return 'Select a joining date.';
+    }
+    if (fields.joiningDate.trim() > toLocalDateKey(new Date())) {
+      return 'Joining date cannot be in the future.';
     }
     if (!isEditing && !isValidPassword(fields.password)) {
       return 'Use at least 8 characters with uppercase, lowercase, a number, and a special character.';
@@ -248,13 +252,12 @@ export default function AdminEmployeeFormScreen() {
             placeholder="Phone number"
             keyboardType="phone-pad"
           />
-          <Field
+          <DateField
             label="Joining date"
             value={fields.joiningDate}
-            onChangeText={(value) => updateField('joiningDate', value)}
-            placeholder="YYYY-MM-DD"
-            keyboardType="numbers-and-punctuation"
-            autoCapitalize="none"
+            maximumDate={startOfLocalDay(new Date())}
+            onChange={(value) => updateField('joiningDate', value)}
+            accessibilityLabel="Joining date"
           />
           <Field
             label="Biometric user ID"

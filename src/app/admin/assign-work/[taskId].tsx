@@ -157,6 +157,19 @@ export default function AdminTaskDetailsScreen() {
               Completed tasks are read-only and cannot be changed.
             </Text>
           </View>
+        ) : task.status === 'Submitted' ? (
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/admin/assign-work/[taskId]/review',
+                params: { taskId: task.id },
+              })
+            }
+            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Review work">
+            <Text style={styles.primaryButtonText}>Review work</Text>
+          </Pressable>
         ) : (
           <Pressable
             onPress={() =>
@@ -380,7 +393,7 @@ const styles = StyleSheet.create({
     backgroundColor: AttendancePalette.primary,
   },
   primaryButtonText: {
-    color: AttendancePalette.card,
+    color: AttendancePalette.text,
     fontSize: 16,
     fontWeight: '700',
   },

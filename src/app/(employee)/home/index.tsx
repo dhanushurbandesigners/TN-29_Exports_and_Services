@@ -1,10 +1,19 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { Image, ImageBackground, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line, Path, Rect } from 'react-native-svg';
+
+import { useAppStore } from '@/store/app-store';
 
 import {
   AnimatedHoursBar,
@@ -35,12 +44,8 @@ const SYMBOLS = {
   priorityHigh: { ios: 'exclamationmark.circle.fill', android: 'error', web: 'error' },
   priorityMedium: { ios: 'clock.fill', android: 'schedule', web: 'schedule' },
   priorityLow: { ios: 'checkmark.circle.fill', android: 'task_alt', web: 'task_alt' },
-} as const;
-
-const BANNER_IMAGES = {
-  morning: require('../../../../assets/images/morning.jpg'),
-  afternoon: require('../../../../assets/images/afternoon.jpg'),
-  evening: require('../../../../assets/images/evening.jpg'),
+  queries: { ios: 'message.fill', android: 'message', web: 'message' },
+  bell: { ios: 'bell.fill', android: 'notifications', web: 'notifications' },
 } as const;
 
 const LOGO_IMAGE = require('../../../../assets/images/tn29-logo.png');
@@ -48,6 +53,7 @@ const LOGO_IMAGE = require('../../../../assets/images/tn29-logo.png');
 const ACTIONS = [
   { icon: 'attendance', label: 'Attendance' },
   { icon: 'tasks', label: 'Tasks' },
+  { icon: 'queries', label: 'Queries' },
   { icon: 'leave', label: 'Leave' },
   { icon: 'announcement', label: 'Updates' },
 ] as const;
@@ -207,6 +213,7 @@ export default function EmployeeHomeScreen() {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const { workspace, isHydrated } = useCurrentEmployeeWorkspace();
+  const notifications = useAppStore((state) => state.notifications);
   const now = useMemo(() => new Date(), []);
 
   const today = useMemo(
@@ -229,6 +236,16 @@ export default function EmployeeHomeScreen() {
     () => getLatestAnnouncement(workspace?.announcements ?? []),
     [workspace?.announcements],
   );
+  const unreadNotificationCount = useMemo(
+    () =>
+      notifications.filter(
+        (item) =>
+          item.recipientRole === 'employee' &&
+          item.recipientKey === workspace?.employee.key &&
+          item.readAtISO === null,
+      ).length,
+    [notifications, workspace?.employee.key],
+  );
   const casualLeave = workspace?.leaveBalances.find((balance) => balance.type === 'Casual Leave');
   const leaveDaysRemaining = casualLeave
     ? Math.max(0, casualLeave.allocated - casualLeave.used)
@@ -246,9 +263,9 @@ export default function EmployeeHomeScreen() {
   const goToTasks = () => router.push('/(employee)/tasks');
   const goToLeave = () => router.push('/(employee)/leave/request');
   const goToAnnouncements = () => router.push('/(employee)/home/announcements');
+  const goToQueries = () => router.push({ pathname: '/(employee)/tasks/queries' });
 
   const hour = now.getHours();
-  const timeOfDay = getTimeOfDay(hour);
   const isDaytime = hour >= 6 && hour < 18;
   const weeklyTotalMinutes = weekHours.reduce((total, minutes) => total + minutes, 0);
   const maxDayMinutes = Math.max(8 * 60, ...weekHours);
@@ -266,32 +283,41 @@ export default function EmployeeHomeScreen() {
         showsVerticalScrollIndicator={false}>
         <Animated.View
           entering={reduceMotion ? undefined : FadeIn.duration(280)}
-          style={styles.bannerWrapper}>
-          <ImageBackground
-            source={BANNER_IMAGES[timeOfDay]}
-            resizeMode="cover"
-            style={[
-              styles.bannerImage,
-              { minHeight: 240 + insets.top, paddingTop: insets.top + 12 },
-            ]}>
-            <LinearGradient
-              colors={['rgba(18, 20, 58, 0.25)', 'rgba(18, 20, 58, 0.52)', 'rgba(18, 20, 58, 0.88)']}
-              locations={[0, 0.45, 1]}
-              style={StyleSheet.absoluteFillObject}
-            />
-
+          style={[
+            styles.bannerWrapper,
+            { minHeight: 240 + insets.top, paddingTop: insets.top + 12 },
+          ]}>
             <View style={styles.bannerTopBar}>
-              <View style={styles.bannerLogoBadge}>
-                <Image
-                  source={LOGO_IMAGE}
-                  resizeMode="contain"
-                  accessibilityLabel="TN 29"
-                  style={styles.bannerLogoImage}
-                />
+              <View style={styles.bannerLeft}>
+                <View style={styles.bannerLogoBadge}>
+                  <Image
+                    source={LOGO_IMAGE}
+                    resizeMode="contain"
+                    accessibilityLabel="TN 29"
+                    style={styles.bannerLogoImage}
+                  />
+                </View>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/(employee)/notifications' })}
+                  style={({ pressed }) => [styles.notificationBell, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications">
+                  <SymbolView
+                    name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }}
+                    tintColor={ThemeColors.charcoal}
+                    size={20}
+                  />
+                  {unreadNotificationCount > 0 ? (
+                    <View style={styles.bellBadge}>
+                      <Text style={styles.bellBadgeText}>{unreadNotificationCount}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
               </View>
               <EmployeeInitialsAvatar name={workspace.employee.name} />
             </View>
 
+          <View style={styles.bannerContentRow}>
             <View style={styles.bannerGreetingBlock}>
               <Text style={styles.bannerGreeting}>{getGreeting(hour)}</Text>
               <Text numberOfLines={1} style={styles.bannerFirstName}>
@@ -300,7 +326,7 @@ export default function EmployeeHomeScreen() {
               <View style={styles.dateChip}>
                 <SymbolView
                   name={isDaytime ? SYMBOLS.sun : SYMBOLS.moon}
-                  tintColor="#FFFFFF"
+                  tintColor={ThemeColors.lime}
                   size={13}
                 />
                 <Text style={styles.dateChipText}>
@@ -312,7 +338,9 @@ export default function EmployeeHomeScreen() {
                 </Text>
               </View>
             </View>
-          </ImageBackground>
+
+            <DeskLaptopIllustration />
+          </View>
         </Animated.View>
 
         <View style={styles.body}>
@@ -358,7 +386,7 @@ export default function EmployeeHomeScreen() {
                   <View key={`${WEEKDAY_LABELS[index]}-${index}`} style={styles.weekColumn}>
                     <AnimatedHoursBar
                       progress={minutes / maxDayMinutes}
-                      color={index === todayIndex ? ThemeColors.primary : '#C5D0FA'}
+                      color={index === todayIndex ? ThemeColors.primary : ThemeColors.chartMuted}
                       trackColor={ThemeColors.tint}
                       animateOnceKey={`home-week-bar-${index}`}
                     />
@@ -450,7 +478,7 @@ export default function EmployeeHomeScreen() {
                 style={styles.leaveCard}>
                 <View style={styles.leaveTopRow}>
                   <View style={styles.leaveIconWrap}>
-                    <SymbolView name={SYMBOLS.leave} tintColor={ThemeColors.primary} size={18} />
+                    <SymbolView name={SYMBOLS.leave} tintColor={ThemeColors.dark} size={18} />
                   </View>
                   <View style={styles.leaveCopy}>
                     <Text style={styles.leaveTitle}>{casualLeave.type}</Text>
@@ -486,9 +514,11 @@ export default function EmployeeHomeScreen() {
                       ? goToAttendance
                       : action.icon === 'tasks'
                         ? goToTasks
-                        : action.icon === 'leave'
-                          ? goToLeave
-                          : goToAnnouncements
+                        : action.icon === 'queries'
+                          ? goToQueries
+                          : action.icon === 'leave'
+                            ? goToLeave
+                            : goToAnnouncements
                   }
                 />
               ))}
@@ -496,6 +526,71 @@ export default function EmployeeHomeScreen() {
           </View>
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function DeskLaptopIllustration() {
+  return (
+    <View style={styles.bannerIllustration} accessibilityElementsHidden importantForAccessibility="no">
+      <Svg width={84} height={66} viewBox="0 0 84 66" fill="none">
+        {/* Laptop screen */}
+        <Rect
+          x={24}
+          y={12}
+          width={36}
+          height={24}
+          rx={3}
+          stroke={ThemeColors.lime}
+          strokeWidth={2}
+        />
+        {/* Laptop base */}
+        <Path
+          d="M18 36H66L69 42H15L18 36Z"
+          stroke={ThemeColors.lime}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {/* Desk surface */}
+        <Line
+          x1={8}
+          y1={46}
+          x2={76}
+          y2={46}
+          stroke={ThemeColors.lime}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+        {/* Desk legs */}
+        <Line
+          x1={16}
+          y1={46}
+          x2={16}
+          y2={60}
+          stroke={ThemeColors.lime}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+        <Line
+          x1={68}
+          y1={46}
+          x2={68}
+          y2={60}
+          stroke={ThemeColors.lime}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+        {/* Coffee mug */}
+        <Rect
+          x={60}
+          y={29}
+          width={8}
+          height={7}
+          rx={1.5}
+          stroke={ThemeColors.lime}
+          strokeWidth={1.75}
+        />
+      </Svg>
     </View>
   );
 }
@@ -528,7 +623,7 @@ function TaskCard({ task, dueLabel }: { task: WorkTask; dueLabel: string }) {
           }
         : {
             icon: SYMBOLS.priorityLow,
-            color: ThemeColors.primary,
+            color: ThemeColors.dark,
             background: ThemeColors.tint,
           };
 
@@ -536,7 +631,7 @@ function TaskCard({ task, dueLabel }: { task: WorkTask; dueLabel: string }) {
     ? { backgroundColor: ThemeColors.absentTint, color: ThemeColors.absent }
     : isDueToday
       ? { backgroundColor: ThemeColors.lateTint, color: ThemeColors.late }
-      : { backgroundColor: ThemeColors.tint, color: ThemeColors.primary };
+      : { backgroundColor: ThemeColors.tint, color: ThemeColors.dark };
 
   return (
     <View style={styles.taskCard}>
@@ -571,7 +666,7 @@ function Shortcut({
       accessibilityLabel={label}
       style={styles.shortcut}>
       <View style={styles.shortcutIcon}>
-        <SymbolView name={SYMBOLS[icon]} tintColor={ThemeColors.primary} size={20} />
+        <SymbolView name={SYMBOLS[icon]} tintColor={ThemeColors.dark} size={20} />
       </View>
       <Text style={styles.shortcutLabel}>{label}</Text>
     </MotionPressable>
@@ -588,15 +683,12 @@ const styles = StyleSheet.create({
   },
   bannerWrapper: {
     width: '100%',
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    overflow: 'hidden',
-  },
-  bannerImage: {
-    width: '100%',
     paddingHorizontal: 20,
     paddingBottom: 48,
     justifyContent: 'space-between',
+    backgroundColor: ThemeColors.charcoal,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   bannerTopBar: {
     flexDirection: 'row',
@@ -607,7 +699,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: ThemeColors.backgroundOverlayStrong,
     padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -616,17 +708,62 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  bannerGreetingBlock: {
+  bannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  notificationBell: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.backgroundOverlayStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#DC2626',
+    borderWidth: 1,
+    borderColor: ThemeColors.charcoal,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+  bannerContentRow: {
     marginTop: 22,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  bannerGreetingBlock: {
+    flex: 1,
+  },
+  bannerIllustration: {
+    paddingBottom: 2,
   },
   bannerGreeting: {
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: ThemeColors.whiteOverlayStrong,
     fontFamily: 'Inter_500Medium',
     fontSize: 18,
     lineHeight: 24,
   },
   bannerFirstName: {
-    color: '#FFFFFF',
+    color: ThemeColors.white,
     fontFamily: 'Inter_700Bold',
     fontSize: 32,
     lineHeight: 38,
@@ -640,10 +777,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: ThemeColors.whiteOverlaySubtle,
   },
   dateChipText: {
-    color: '#FFFFFF',
+    color: ThemeColors.white,
     fontFamily: 'Inter_500Medium',
     fontSize: 12,
   },
@@ -677,10 +814,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: ThemeColors.tint,
+    backgroundColor: ThemeColors.primary,
   },
   monthText: {
-    color: ThemeColors.primary,
+    color: ThemeColors.onPrimary,
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
   },
@@ -748,7 +885,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   weekTotal: {
-    color: ThemeColors.primary,
+    color: ThemeColors.dark,
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
   },
@@ -775,7 +912,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   todayWeekdayLabel: {
-    color: ThemeColors.primary,
+    color: ThemeColors.dark,
     fontFamily: 'Inter_700Bold',
   },
   overdueSummary: {
@@ -788,10 +925,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: ThemeColors.tint,
+    backgroundColor: ThemeColors.primary,
   },
   viewAllText: {
-    color: ThemeColors.primary,
+    color: ThemeColors.onPrimary,
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
   },
@@ -864,7 +1001,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: ThemeColors.card,
     borderWidth: 1,
     borderColor: ThemeColors.border,
     padding: 6,
@@ -926,7 +1063,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   leaveRemaining: {
-    color: ThemeColors.primary,
+    color: ThemeColors.dark,
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
   },

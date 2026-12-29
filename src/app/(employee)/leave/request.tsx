@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AttendancePalette } from '@/constants/theme';
 import { EmployeeWorkspaceState } from '@/components/employee/employee-workspace-state';
+import { DateField, parseLocalDate } from '@/components/ui/date-field';
 import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
 import { useAppStore, type LeaveType } from '@/store/app-store';
 
@@ -144,32 +145,28 @@ export default function LeaveRequestScreen() {
               ))}
             </View>
 
-            <Text style={styles.label}>From date</Text>
-            <TextInput
+            <DateField
+              label="From date"
               value={startDate}
-              onChangeText={(value) => {
+              onChange={(value) => {
                 setStartDate(value);
+                if (endDate && value > endDate) {
+                  setEndDate(value);
+                }
                 setError('');
               }}
-              style={styles.input}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={AttendancePalette.secondaryText}
-              keyboardType="numbers-and-punctuation"
-              accessibilityLabel="Leave start date in year month day format"
+              accessibilityLabel="Leave start date"
             />
 
-            <Text style={styles.label}>To date</Text>
-            <TextInput
+            <DateField
+              label="To date"
               value={endDate}
-              onChangeText={(value) => {
+              minimumDate={parseLocalDate(startDate) ?? undefined}
+              onChange={(value) => {
                 setEndDate(value);
                 setError('');
               }}
-              style={styles.input}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={AttendancePalette.secondaryText}
-              keyboardType="numbers-and-punctuation"
-              accessibilityLabel="Leave end date in year month day format"
+              accessibilityLabel="Leave end date"
             />
 
             <Text style={styles.label}>Reason</Text>

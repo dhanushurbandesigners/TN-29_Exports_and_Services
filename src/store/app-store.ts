@@ -76,6 +76,60 @@ export type WorkAttachment = {
   uri: string | null;
 };
 
+export type QueryStatus = 'Open' | 'Resolved';
+
+export type WorkTaskQuery = {
+  id: string;
+  taskId: string;
+  employeeKey: string;
+  status: QueryStatus;
+  createdAtISO: string;
+  updatedAtISO: string;
+  readAtISO: string | null;
+};
+
+export type WorkTaskQueryMessage = {
+  id: string;
+  queryId: string;
+  senderRole: 'admin' | 'employee';
+  senderName: string;
+  body: string;
+  createdAtISO: string;
+};
+
+export type NotificationRoute =
+  | { pathname: '/(employee)/tasks/[taskId]'; params: { taskId: string } }
+  | { pathname: '/admin/assign-work/[taskId]'; params: { taskId: string } }
+  | { pathname: '/(employee)/tasks/queries/[taskId]'; params: { taskId: string } }
+  | { pathname: '/admin/queries/[queryId]'; params: { queryId: string } }
+  | { pathname: '/(employee)/leave/index'; params: Record<string, string> }
+  | { pathname: '/(employee)/attendance/corrections'; params: Record<string, string> };
+
+export type AppNotificationType =
+  | 'task-assigned'
+  | 'task-edited'
+  | 'task-completed'
+  | 'task-rejected'
+  | 'review-requested'
+  | 'query-employee'
+  | 'query-admin'
+  | 'leave-request'
+  | 'correction-request'
+  | 'leave-decision'
+  | 'correction-decision';
+
+export type AppNotification = {
+  id: string;
+  recipientRole: 'admin' | 'employee';
+  recipientKey: string | null;
+  type: AppNotificationType;
+  title: string;
+  route: string;
+  params: Record<string, string>;
+  createdAtISO: string;
+  readAtISO: string | null;
+};
+
 export type WorkTask = {
   id: string;
   employeeKey: string;
@@ -166,6 +220,9 @@ type AppStoreData = {
   holidays: CompanyHoliday[];
   biometricDevices: BiometricDeviceSync[];
   tasks: WorkTask[];
+  queries: WorkTaskQuery[];
+  queryMessages: WorkTaskQueryMessage[];
+  notifications: AppNotification[];
   leaveBalances: EmployeeLeaveBalance[];
   leaveRequests: EmployeeLeaveRequest[];
   correctionRequests: AttendanceCorrectionRequest[];
@@ -182,12 +239,35 @@ type AppStoreActions = {
   assignTask: (task: NewWorkTask) => WorkTask;
   updateTask: (taskId: string, changes: EditableWorkTask) => void;
   startTask: (taskId: string) => void;
-  submitTask: (
-    taskId: string,
-    notes: string,
-    files: WorkAttachment[],
-  ) => void;
-  addLeaveRequest: (
+      submitTask: (
+        taskId: string,
+        notes: string,
+        files: WorkAttachment[],
+      ) => void;
+      sendQueryMessage: (
+        taskId: string,
+        employeeKey: string,
+        body: string,
+        senderRole: 'admin' | 'employee',
+        senderName: string,
+      ) => void;
+      getOrCreateQuery: (taskId: string, employeeKey: string) => WorkTaskQuery;
+      resolveQuery: (queryId: string) => void;
+      markQueryRead: (queryId: string) => void;
+      addNotification: (input: {
+        recipientRole: 'admin' | 'employee';
+        recipientKey: string | null;
+        type: AppNotificationType;
+        title: string;
+        route: string;
+        params?: Record<string, string>;
+      }) => void;
+      markNotificationRead: (notificationId: string) => void;
+      markAllNotificationsRead: (
+        recipientRole: 'admin' | 'employee',
+        recipientKey?: string | null,
+      ) => void;
+      addLeaveRequest: (
     employeeKey: string,
     request: NewEmployeeLeaveRequest,
   ) => EmployeeLeaveRequest;
@@ -195,6 +275,16 @@ type AppStoreActions = {
     employeeKey: string,
     request: NewAttendanceCorrectionRequest,
   ) => AttendanceCorrectionRequest;
+  reviewLeaveRequest: (
+    requestId: string,
+    decision: 'Approved' | 'Rejected',
+    remark?: string,
+  ) => void;
+  reviewCorrectionRequest: (
+    requestId: string,
+    decision: 'Approved' | 'Rejected',
+    remark?: string,
+  ) => void;
   reviewSubmission: (
     taskId: string,
     decision: 'Completed' | 'Rejected',
@@ -475,6 +565,9 @@ const INITIAL_DATA: AppStoreData = {
     lastSyncedAt: null,
   })),
   tasks: INITIAL_TASKS,
+  queries: [],
+  queryMessages: [],
+  notifications: [],
   leaveBalances: INITIAL_LEAVE_BALANCES,
   leaveRequests: [
     {
@@ -717,6 +810,14 @@ export const useAppStore = create<AppStore>()(
           reviewRemarks: '',
         };
         set((current) => ({ tasks: [task, ...current.tasks] }));
+        void get().addNotification({
+          recipientRole: 'employee',
+          recipientKey: employee.key,
+          type: 'task-assigned',
+          title: `New task: ${task.id}`,
+          route: '/(employee)/tasks/[taskId]',
+          params: { taskId: task.id },
+        });
         return task;
       },
       updateTask: (taskId, changes) => {
@@ -747,6 +848,14 @@ export const useAppStore = create<AppStore>()(
               : item,
           ),
         }));
+        void get().addNotification({
+          recipientRole: 'employee',
+          recipientKey: task.employeeKey,
+          type: 'task-edited',
+          title: `Task edited: ${taskId}`,
+          route: '/(employee)/tasks/[taskId]',
+          params: { taskId },
+        });
       },
       startTask: (taskId) => {
         const task = get().tasks.find((item) => item.id === taskId);
@@ -783,6 +892,134 @@ export const useAppStore = create<AppStore>()(
               : item,
           ),
         }));
+        const employee = get().employees.find((item) => item.key === task.employeeKey);
+        void get().addNotification({
+          recipientRole: 'admin',
+          recipientKey: null,
+          type: 'review-requested',
+          title: `${employee?.name ?? 'An employee'} asked for a review of ${task.id}`,
+          route: '/admin/assign-work/[taskId]',
+          params: { taskId: task.id },
+        });
+      },
+      sendQueryMessage: (taskId, employeeKey, body, senderRole, senderName) => {
+        const query = get().getOrCreateQuery(taskId, employeeKey);
+        const now = new Date().toISOString();
+        const state = get();
+        const message: WorkTaskQueryMessage = {
+          id: `QRM-${getNextRequestId('QRM', state.queryMessages)}`,
+          queryId: query.id,
+          senderRole,
+          senderName: senderName.trim(),
+          body: body.trim(),
+          createdAtISO: now,
+        };
+
+        set((current) => ({
+          queryMessages: [...current.queryMessages, message],
+          queries: current.queries.map((item) =>
+            item.id === query.id
+              ? {
+                  ...item,
+                  updatedAtISO: now,
+                  status:
+                    item.status === 'Resolved' && senderRole === 'employee'
+                      ? 'Open'
+                      : item.status,
+                }
+              : item,
+          ),
+        }));
+
+        const isAdminSender = senderRole === 'admin';
+        void get().addNotification({
+          recipientRole: isAdminSender ? 'employee' : 'admin',
+          recipientKey: isAdminSender ? employeeKey : null,
+          type: isAdminSender ? 'query-employee' : 'query-admin',
+          title: `New message about ${taskId}`,
+          route: isAdminSender
+            ? '/(employee)/tasks/queries/[taskId]'
+            : '/admin/queries/[queryId]',
+          params: { queryId: query.id },
+        });
+
+        return message;
+      },
+      getOrCreateQuery: (taskId, employeeKey) => {
+        const state = get();
+        let query = state.queries.find(
+          (item) => item.taskId === taskId && item.employeeKey === employeeKey,
+        );
+        if (!query) {
+          const now = new Date().toISOString();
+          const next: WorkTaskQuery = {
+            id: `QRY-${getNextRequestId('QRY', state.queries)}`,
+            taskId,
+            employeeKey,
+            status: 'Open',
+            createdAtISO: now,
+            updatedAtISO: now,
+            readAtISO: null,
+          };
+          set((current) => ({
+            queries: [...current.queries, next],
+          }));
+          query = next;
+        }
+        return query;
+      },
+      resolveQuery: (queryId) => {
+        const query = get().queries.find((item) => item.id === queryId);
+        if (!query || query.status !== 'Open') return;
+        set((current) => ({
+          queries: current.queries.map((item) =>
+            item.id === queryId ? { ...item, status: 'Resolved' } : item,
+          ),
+        }));
+      },
+      markQueryRead: (queryId) => {
+        const now = new Date().toISOString();
+        set((current) => ({
+          queries: current.queries.map((item) =>
+            item.id === queryId ? { ...item, readAtISO: now } : item,
+          ),
+        }));
+      },
+      addNotification: (input) => {
+        const state = get();
+        const now = new Date().toISOString();
+        const notification: AppNotification = {
+          id: `NOT-${getNextRequestId('NOT', state.notifications)}`,
+          recipientRole: input.recipientRole,
+          recipientKey: input.recipientKey ?? null,
+          type: input.type,
+          title: input.title,
+          route: input.route,
+          params: input.params ?? {},
+          createdAtISO: now,
+          readAtISO: null,
+        };
+        set((current) => ({ notifications: [...current.notifications, notification] }));
+        return notification;
+      },
+      markNotificationRead: (notificationId) => {
+        const now = new Date().toISOString();
+        set((current) => ({
+          notifications: current.notifications.map((item) =>
+            item.id === notificationId ? { ...item, readAtISO: now } : item,
+          ),
+        }));
+      },
+      markAllNotificationsRead: (recipientRole, recipientKey) => {
+        const now = new Date().toISOString();
+        set((current) => ({
+          notifications: current.notifications.map((item) =>
+            item.recipientRole === recipientRole &&
+            (recipientKey === undefined || item.recipientKey === recipientKey)
+              ? { ...item, readAtISO: now }
+              : item,
+          ),
+        }));
       },
       addLeaveRequest: (employeeKey, input) => {
         const state = get();
@@ -806,6 +1043,14 @@ export const useAppStore = create<AppStore>()(
           status: 'Pending',
         };
         set((current) => ({ leaveRequests: [request, ...current.leaveRequests] }));
+        void get().addNotification({
+          recipientRole: 'admin',
+          recipientKey: null,
+          type: 'leave-request',
+          title: `New leave request from ${employee.name}`,
+          route: '/admin/attendance/[employeeKey]',
+          params: { employeeKey },
+        });
         return request;
       },
       addCorrectionRequest: (employeeKey, input) => {
@@ -830,7 +1075,61 @@ export const useAppStore = create<AppStore>()(
         set((current) => ({
           correctionRequests: [request, ...current.correctionRequests],
         }));
+        void get().addNotification({
+          recipientRole: 'admin',
+          recipientKey: null,
+          type: 'correction-request',
+          title: `New correction request from ${employee.name}`,
+          route: '/admin/attendance/[employeeKey]',
+          params: { employeeKey },
+        });
         return request;
+      },
+      reviewLeaveRequest: (requestId, decision, remark) => {
+        const state = get();
+        const request = state.leaveRequests.find((item) => item.id === requestId);
+        if (!request) throw new Error('Leave request was not found.');
+        if (request.status !== 'Pending') {
+          throw new Error(`Leave request is already ${request.status}.`);
+        }
+        set((current) => ({
+          leaveRequests: current.leaveRequests.map((item) =>
+            item.id === requestId
+              ? { ...item, status: decision, adminRemark: remark?.trim() ?? '' }
+              : item,
+          ),
+        }));
+        void get().addNotification({
+          recipientRole: 'employee',
+          recipientKey: request.employeeKey,
+          type: 'leave-decision',
+          title: `Leave request ${decision.toLowerCase()}`,
+          route: '/(employee)/leave/index',
+          params: {},
+        });
+      },
+      reviewCorrectionRequest: (requestId, decision, remark) => {
+        const state = get();
+        const request = state.correctionRequests.find((item) => item.id === requestId);
+        if (!request) throw new Error('Correction request was not found.');
+        if (request.status !== 'Pending') {
+          throw new Error(`Correction request is already ${request.status}.`);
+        }
+        set((current) => ({
+          correctionRequests: current.correctionRequests.map((item) =>
+            item.id === requestId
+              ? { ...item, status: decision, adminRemark: remark?.trim() ?? '' }
+              : item,
+          ),
+        }));
+        void get().addNotification({
+          recipientRole: 'employee',
+          recipientKey: request.employeeKey,
+          type: 'correction-decision',
+          title: `Correction request ${decision.toLowerCase()}`,
+          route: '/(employee)/attendance/corrections',
+          params: {},
+        });
       },
       reviewSubmission: (taskId, decision, remarks) => {
         const task = get().tasks.find((item) => item.id === taskId);
@@ -849,6 +1148,17 @@ export const useAppStore = create<AppStore>()(
               : item,
           ),
         }));
+        void get().addNotification({
+          recipientRole: 'employee',
+          recipientKey: task.employeeKey,
+          type:
+            decision === 'Completed' ? 'task-completed' : 'task-rejected',
+          title: `${taskId} ${
+            decision === 'Completed' ? 'marked completed' : 'was rejected'
+          }`,
+          route: '/(employee)/tasks/[taskId]',
+          params: { taskId },
+        });
       },
     }),
     {
@@ -863,6 +1173,9 @@ export const useAppStore = create<AppStore>()(
         holidays: state.holidays,
         biometricDevices: state.biometricDevices,
         tasks: state.tasks,
+        queries: state.queries,
+        queryMessages: state.queryMessages,
+        notifications: state.notifications,
         leaveBalances: state.leaveBalances,
         leaveRequests: state.leaveRequests,
         correctionRequests: state.correctionRequests,

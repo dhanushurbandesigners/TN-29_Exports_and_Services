@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AttendancePalette } from '@/constants/theme';
 import { EmployeeWorkspaceState } from '@/components/employee/employee-workspace-state';
 import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
+import { useAppStore } from '@/store/app-store';
 import type { TaskPriority, TaskStatus, WorkTask } from '@/store/app-store';
 
 type TaskFilter = 'All' | TaskStatus | 'Overdue';
@@ -198,6 +199,12 @@ export default function EmployeeTasksScreen() {
   const tasks = workspace?.tasks ?? [];
   const inProgressCount = getTaskCount('In Progress', today, tasks);
   const completedCount = getTaskCount('Completed', today, tasks);
+  const queries = useAppStore((state) => state.queries);
+  const unreadQueryCount = queries.filter(
+    (q) =>
+      q.employeeKey === (workspace?.employee.key ?? '') &&
+      q.readAtISO === null,
+  ).length;
 
   if (!isHydrated || !workspace) {
     return <EmployeeWorkspaceState loading={!isHydrated} />;
@@ -227,6 +234,19 @@ export default function EmployeeTasksScreen() {
           <View style={styles.summaryDivider} />
           <SummaryMetric label="Completed" value={completedCount} />
         </Animated.View>
+
+        <Pressable
+          onPress={() => router.push({ pathname: '/(employee)/tasks/queries' })}
+          style={styles.queriesButton}
+          accessibilityRole="button"
+          accessibilityLabel={`Queries, ${unreadQueryCount} unread`}>
+          <Text style={styles.queriesButtonText}>Queries</Text>
+          {unreadQueryCount > 0 ? (
+            <View style={styles.queriesBadge}>
+              <Text style={styles.queriesBadgeText}>{unreadQueryCount}</Text>
+            </View>
+          ) : null}
+        </Pressable>
 
         <Animated.View style={[styles.filterSection, filtersStyle]}>
           <Text style={styles.sectionTitle}>Your workload</Text>
@@ -319,11 +339,23 @@ function TaskCard({
   const hasProgress = task.status !== 'Assigned';
   const overdue = isOverdue(task, today);
 
+  function openTask() {
+    router.push({
+      pathname: '/(employee)/tasks/[taskId]',
+      params: { taskId: task.id },
+    });
+  }
+
   return (
-    <Animated.View
-      entering={reduceMotion ? undefined : FadeInUp.delay(280 + index * 75).duration(360)}
-      style={styles.taskCard}>
-      <View style={styles.taskCardTop}>
+    <Pressable
+      onPress={openTask}
+      style={styles.taskCardPressable}
+      accessibilityRole="button"
+      accessibilityLabel={`Task ${task.id}, ${task.title}, ${task.status}`}>
+      <Animated.View
+        entering={reduceMotion ? undefined : FadeInUp.delay(280 + index * 75).duration(360)}
+        style={[styles.taskCardInner]}>
+        <View style={styles.taskCardTop}>
         <View style={styles.taskIdentity}>
           <View style={styles.taskIcon}>
             <AppSymbol name="tasks" color={AttendancePalette.deepTeal} size={17} />
@@ -389,6 +421,7 @@ function TaskCard({
         </View>
       ) : null}
     </Animated.View>
+    </Pressable>
   );
 }
 
@@ -567,7 +600,37 @@ const styles = StyleSheet.create({
     color: AttendancePalette.secondaryText,
     fontSize: 13,
   },
-  taskCard: {
+  queriesButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: AttendancePalette.primary,
+    marginBottom: 16,
+  },
+  queriesButtonText: {
+    color: AttendancePalette.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  queriesBadge: {
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: AttendancePalette.card,
+  },
+  queriesBadgeText: {
+    color: AttendancePalette.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  taskCardPressable: {
     padding: 17,
     borderRadius: 18,
     backgroundColor: AttendancePalette.whiteSurface,
@@ -578,6 +641,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
+  },
+  taskCardInner: {
+    padding: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    elevation: 0,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
   },
   taskCardTop: {
     flexDirection: 'row',

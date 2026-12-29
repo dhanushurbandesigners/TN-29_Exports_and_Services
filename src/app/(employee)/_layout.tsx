@@ -8,17 +8,21 @@ import { useFonts } from 'expo-font';
 import { Redirect, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSession } from '@/auth/session';
 import { AttendancePalette } from '@/constants/theme';
+import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
+import { useAppStore } from '@/store/app-store';
 
 const TAB_SYMBOLS = {
   home: { ios: 'house.fill', android: 'home', web: 'home' },
   attendance: { ios: 'calendar', android: 'event_available', web: 'event_available' },
   tasks: { ios: 'checklist', android: 'task_alt', web: 'task_alt' },
   leave: { ios: 'airplane', android: 'beach_access', web: 'beach_access' },
+  notifications: { ios: 'bell.fill', android: 'notifications', web: 'notifications' },
+  queries: { ios: 'bubble.left.fill', android: 'chat', web: 'chat' },
   profile: { ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' },
 } as const;
 
@@ -30,6 +34,15 @@ export default function EmployeeLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+  const notifications = useAppStore((state) => state.notifications);
+  const { workspace } = useCurrentEmployeeWorkspace();
+
+  const unreadCount = notifications.filter(
+    (item) =>
+      item.recipientRole === 'employee' &&
+      item.recipientKey === (workspace?.employee.key ?? null) &&
+      item.readAtISO === null,
+  ).length;
 
   useEffect(() => {
     if (fontError) {
@@ -57,7 +70,7 @@ export default function EmployeeLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: AttendancePalette.primary,
+        tabBarActiveTintColor: AttendancePalette.dark,
         tabBarInactiveTintColor: AttendancePalette.secondaryText,
         tabBarHideOnKeyboard: true,
         tabBarStyle: styles.tabBar,
@@ -68,8 +81,10 @@ export default function EmployeeLayout() {
         name="home"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => (
-            <SymbolView name={TAB_SYMBOLS.home} tintColor={color} size={22} />
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.home} tintColor={color} size={20} />
+            </View>
           ),
         }}
       />
@@ -77,8 +92,10 @@ export default function EmployeeLayout() {
         name="attendance"
         options={{
           title: 'Attendance',
-          tabBarIcon: ({ color }) => (
-            <SymbolView name={TAB_SYMBOLS.attendance} tintColor={color} size={22} />
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.attendance} tintColor={color} size={20} />
+            </View>
           ),
         }}
       />
@@ -86,8 +103,10 @@ export default function EmployeeLayout() {
         name="tasks"
         options={{
           title: 'Tasks',
-          tabBarIcon: ({ color }) => (
-            <SymbolView name={TAB_SYMBOLS.tasks} tintColor={color} size={22} />
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.tasks} tintColor={color} size={20} />
+            </View>
           ),
         }}
       />
@@ -95,8 +114,33 @@ export default function EmployeeLayout() {
         name="leave"
         options={{
           title: 'Leave',
-          tabBarIcon: ({ color }) => (
-            <SymbolView name={TAB_SYMBOLS.leave} tintColor={color} size={22} />
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.leave} tintColor={color} size={20} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: 'Alerts',
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.notifications} tintColor={color} size={20} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="tasks/queries"
+        options={{
+          title: 'Queries',
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.queries} tintColor={color} size={20} />
+            </View>
           ),
         }}
       />
@@ -104,12 +148,22 @@ export default function EmployeeLayout() {
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color }) => (
-            <SymbolView name={TAB_SYMBOLS.profile} tintColor={color} size={22} />
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <SymbolView name={TAB_SYMBOLS.profile} tintColor={color} size={20} />
+            </View>
           ),
         }}
       />
-      <Tabs.Screen name="dashboard" options={{ href: null }} />
+      <Tabs.Screen name="home/announcements" options={{ href: null }} />
+      <Tabs.Screen name="tasks/[taskId]" options={{ href: null }} />
+      <Tabs.Screen name="tasks/queries/[taskId]" options={{ href: null }} />
+      <Tabs.Screen name="attendance/calendar" options={{ href: null }} />
+      <Tabs.Screen name="attendance/corrections" options={{ href: null }} />
+      <Tabs.Screen name="attendance/day-details" options={{ href: null }} />
+      <Tabs.Screen name="attendance/history" options={{ href: null }} />
+      <Tabs.Screen name="attendance/summary" options={{ href: null }} />
+      <Tabs.Screen name="leave/request" options={{ href: null }} />
     </Tabs>
   );
 }
@@ -134,18 +188,29 @@ const styles = StyleSheet.create({
     bottom: 8,
     marginHorizontal: 0,
     marginBottom: 0,
-    paddingTop: 8,
-    paddingBottom: 7,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 6,
     borderTopWidth: 0,
     borderWidth: 1,
     borderColor: AttendancePalette.border,
-    borderRadius: 26,
+    borderRadius: 20,
     backgroundColor: AttendancePalette.whiteSurface,
     shadowColor: AttendancePalette.darkTeal,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    elevation: 8,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  tabIconPill: {
+    width: 44,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconPillActive: {
+    backgroundColor: AttendancePalette.primary,
   },
   tabLabel: {
     fontFamily: 'Inter_500Medium',

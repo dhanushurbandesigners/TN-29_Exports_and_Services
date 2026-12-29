@@ -1,6 +1,5 @@
 /**
  * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
  */
 
 import '@/global.css';
@@ -8,43 +7,53 @@ import '@/global.css';
 import { Platform } from 'react-native';
 
 export const ThemeColors = {
-  dark: '#12143A',
-  primary: '#2552E8',
-  pressed: '#1C40C5',
-  cyan: '#3FE0F5',
-  lime: '#C6F45D',
-  coral: '#FF6B8A',
-  tint: '#E5E9FF',
-  accentGradientStart: '#12143A',
-  accentGradientEnd: '#2552E8',
-  background: '#E9ECFF',
-  card: '#F7F8FF',
-  text: '#12143A',
-  secondaryText: '#626987',
-  present: '#176B45',
-  absent: '#B42342',
-  late: '#815500',
-  leave: '#17599E',
-  holiday: '#59617A',
-  border: '#D9DDF4',
-  neutralTint: '#F0F1FA',
-  presentTint: '#E5F4EB',
-  absentTint: '#FFE8ED',
-  lateTint: '#FFF2D8',
-  leaveTint: '#E6F0FF',
-  submittedTint: '#E9EDFF',
-  scrim: 'rgba(18, 20, 58, 0.48)',
-  whiteOverlayStrong: 'rgba(255, 255, 255, 0.78)',
+  dark: '#18181B',
+  charcoal: '#18181B',
+  primary: '#A3E635',
+  pressed: '#84CC16',
+  onPrimary: '#18181B',
+  lime: '#A3E635',
+  limeTint: '#F7FEE7',
+  cyan: '#A3E635',
+  coral: '#B91C1C',
+  tint: '#F4F4F5',
+  accentGradientStart: '#18181B',
+  accentGradientEnd: '#18181B',
+  background: '#FAFAF9',
+  card: '#FFFFFF',
+  text: '#18181B',
+  secondaryText: '#52525B',
+  present: '#15803D',
+  absent: '#B91C1C',
+  late: '#B45309',
+  leave: '#0369A1',
+  holiday: '#71717A',
+  border: '#E4E4E7',
+  neutralTint: '#F4F4F5',
+  presentTint: '#DCFCE7',
+  absentTint: '#FEE2E2',
+  lateTint: '#FEF3C7',
+  leaveTint: '#E0F2FE',
+  holidayTint: '#F4F4F5',
+  submittedTint: '#E0F2FE',
+  chartMuted: '#D4D4D8',
+  white: '#FFFFFF',
+  scrim: 'rgba(24, 24, 27, 0.48)',
+  charcoalOverlay65: 'rgba(24, 24, 27, 0.65)',
+  bannerOverlayStart: 'rgba(24, 24, 27, 0.25)',
+  bannerOverlayMid: 'rgba(24, 24, 27, 0.55)',
+  bannerOverlayEnd: 'rgba(24, 24, 27, 0.88)',
+  whiteOverlayStrong: 'rgba(255, 255, 255, 0.9)',
   whiteOverlayMedium: 'rgba(255, 255, 255, 0.72)',
-  whiteOverlaySubtle: 'rgba(255, 255, 255, 0.12)',
-  whiteOverlayLight: 'rgba(255, 255, 255, 0.18)',
-  whiteOverlayBorder: 'rgba(255, 255, 255, 0.2)',
+  whiteOverlaySubtle: 'rgba(255, 255, 255, 0.16)',
+  whiteOverlayLight: 'rgba(255, 255, 255, 0.22)',
+  whiteOverlayBorder: 'rgba(255, 255, 255, 0.24)',
   whiteOverlayDivider: 'rgba(255, 255, 255, 0.22)',
   whiteOverlayMuted: 'rgba(255, 255, 255, 0.22)',
-  backgroundOverlay: 'rgba(233, 236, 255, 0.12)',
-  backgroundOverlayLight: 'rgba(233, 236, 255, 0.18)',
-  backgroundOverlayMedium: 'rgba(233, 236, 255, 0.72)',
-  backgroundOverlayStrong: 'rgba(233, 236, 255, 0.86)',
+  backgroundOverlay: 'rgba(250, 250, 249, 0.12)',
+  backgroundOverlayLight: 'rgba(250, 250, 249, 0.18)',
+  backgroundOverlayMedium: 'rgba(250, 250, 249, 0.72)',
+  backgroundOverlayStrong: 'rgba(250, 250, 249, 0.94)',
 } as const;
 
 export const Colors = {
@@ -58,18 +67,21 @@ export const Colors = {
   dark: {
     text: ThemeColors.background,
     background: ThemeColors.dark,
-    backgroundElement: '#20234A',
-    backgroundSelected: '#30345F',
-    textSecondary: '#B8BDD8',
+    backgroundElement: '#27272A',
+    backgroundSelected: '#3F3F46',
+    textSecondary: '#A1A1AA',
   },
 } as const;
 
 export const AttendancePalette = {
   primary: ThemeColors.primary,
   pressed: ThemeColors.pressed,
+  onPrimary: ThemeColors.onPrimary,
   dark: ThemeColors.dark,
+  charcoal: ThemeColors.charcoal,
   cyan: ThemeColors.cyan,
   lime: ThemeColors.lime,
+  limeTint: ThemeColors.limeTint,
   coral: ThemeColors.coral,
   tint: ThemeColors.tint,
   accentGradientStart: ThemeColors.accentGradientStart,
@@ -89,6 +101,7 @@ export const AttendancePalette = {
   absentTint: ThemeColors.absentTint,
   lateTint: ThemeColors.lateTint,
   leaveTint: ThemeColors.leaveTint,
+  holidayTint: ThemeColors.holidayTint,
   submittedTint: ThemeColors.submittedTint,
   scrim: ThemeColors.scrim,
   whiteOverlayStrong: ThemeColors.whiteOverlayStrong,
@@ -111,10 +124,10 @@ export const AttendancePalette = {
   mediumPriority: ThemeColors.late,
   dangerText: ThemeColors.absent,
 
-  deepTeal: ThemeColors.primary,
+  deepTeal: ThemeColors.dark,
   darkTeal: ThemeColors.dark,
   champagneGold: ThemeColors.lime,
-  softGold: ThemeColors.cyan,
+  softGold: ThemeColors.lime,
   ivory: ThemeColors.background,
   whiteSurface: ThemeColors.card,
   primaryText: ThemeColors.text,
@@ -126,13 +139,9 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {

@@ -1,7 +1,9 @@
+import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AdminPlaceholderScreen, AdminPlaceholderStyles } from '@/components/admin/admin-placeholder-screen';
+import { AttendancePalette } from '@/constants/theme';
 import { useAppStore } from '@/store/app-store';
 
 export default function AdminReviewSubmissionsScreen() {
@@ -25,6 +27,18 @@ export default function AdminReviewSubmissionsScreen() {
               {' · '}
               {task.id} · Submitted
             </Text>
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: '/admin/assign-work/[taskId]/review',
+                  params: { taskId: task.id },
+                })
+              }
+              style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Review work for ${task.id}`}>
+              <Text style={styles.reviewButtonText}>Review work</Text>
+            </Pressable>
           </View>
         ))
       ) : (
@@ -38,3 +52,25 @@ export default function AdminReviewSubmissionsScreen() {
     </AdminPlaceholderScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  reviewButton: {
+    marginTop: 10,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: AttendancePalette.tint,
+    borderWidth: 1,
+    borderColor: AttendancePalette.border,
+  },
+  reviewButtonText: {
+    color: AttendancePalette.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+});

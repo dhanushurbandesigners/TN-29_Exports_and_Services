@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DateField, parseLocalDate, startOfLocalDay, toLocalDateKey } from '@/components/ui/date-field';
 import { AttendancePalette } from '@/constants/theme';
 import {
   useAppStore,
@@ -116,7 +117,11 @@ export default function AdminTaskFormScreen() {
     if (!fields.title.trim()) return 'Enter a task title.';
     if (!fields.description.trim()) return 'Enter a task description.';
     if (!isValidDate(fields.dueDateISO.trim())) {
-      return 'Enter the deadline in YYYY-MM-DD format.';
+      return 'Select a deadline.';
+    }
+    const startDateKey = task?.assignedDateISO ?? toLocalDateKey(new Date());
+    if (fields.dueDateISO.trim() < startDateKey) {
+      return 'The deadline cannot be before the start date.';
     }
     return null;
   }
@@ -303,13 +308,12 @@ export default function AdminTaskFormScreen() {
               })}
             </View>
 
-            <Field
+            <DateField
               label="Deadline"
               value={fields.dueDateISO}
-              onChangeText={(value) => updateField('dueDateISO', value)}
-              placeholder="YYYY-MM-DD"
-              keyboardType="numbers-and-punctuation"
-              autoCapitalize="none"
+              minimumDate={parseLocalDate(task?.assignedDateISO ?? '') ?? startOfLocalDay(new Date())}
+              onChange={(value) => updateField('dueDateISO', value)}
+              accessibilityLabel="Task deadline"
             />
 
             {task ? (

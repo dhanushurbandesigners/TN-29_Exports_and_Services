@@ -105,7 +105,12 @@ export function EmployeeLogoBadge() {
   );
 }
 
-const AVATAR_COLORS = ['#6250C7', '#087C83', '#C63E61', ThemeColors.primary] as const;
+const AVATAR_COLORS = [
+  ThemeColors.secondaryText,
+  ThemeColors.present,
+  ThemeColors.late,
+  ThemeColors.absent,
+] as const;
 
 export function EmployeeInitialsAvatar({ name }: { name: string }) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -203,7 +208,7 @@ export function PunchProgressRing({
           cy="34"
           r={CIRCLE_RADIUS}
           fill="none"
-          stroke="rgba(255,255,255,0.2)"
+          stroke={ThemeColors.whiteOverlayLight}
           strokeWidth="5"
         />
         <AnimatedCircle
@@ -349,7 +354,7 @@ const styles = {
     width: 46,
     height: 46,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: ThemeColors.card,
     padding: 5,
   },
   avatar: {
@@ -358,9 +363,11 @@ const styles = {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     borderRadius: 23,
+    borderWidth: 1,
+    borderColor: ThemeColors.whiteOverlayBorder,
   },
   avatarInitials: {
-    color: '#FFFFFF',
+    color: ThemeColors.white,
     fontSize: 15,
     fontWeight: '700' as const,
   },
@@ -372,7 +379,7 @@ const styles = {
   },
   progressLabel: {
     position: 'absolute' as const,
-    color: '#FFFFFF',
+    color: ThemeColors.white,
     fontSize: 13,
     fontWeight: '700' as const,
   },

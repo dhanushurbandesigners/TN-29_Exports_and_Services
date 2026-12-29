@@ -41,6 +41,7 @@ import {
   FloatingIcon,
   MotionPressable,
 } from '@/components/employee/employee-home-ui';
+import { DateField } from '@/components/ui/date-field';
 import { EmployeeWorkspaceState } from '@/components/employee/employee-workspace-state';
 import { AttendancePalette, ThemeColors } from '@/constants/theme';
 import { useCurrentEmployeeWorkspace } from '@/hooks/use-employee-workspace';
@@ -784,6 +785,19 @@ export function EmployeeAttendanceScreen({
     (monthDate.getFullYear() === today.getFullYear() &&
       monthDate.getMonth() < today.getMonth());
   const todayRecord = workspace ? buildAttendanceRecord(today, today, workspace) : null;
+  const todayResolved = workspace
+    ? resolveAttendanceDay({
+        employeeKey: workspace.employee.key,
+        dateKey: dateKey(today),
+        dayOfWeek: today.getDay(),
+        todayKey: dateKey(today),
+        attendanceRecords: workspace.attendanceRecords,
+        holidays: workspace.holidays,
+        leaveRequests: workspace.leaveRequests,
+      })
+    : null;
+  const isTodayOff =
+    todayResolved?.status === 'Weekend' || todayResolved?.status === 'Holiday';
   const monthLabel = `${MONTH_NAMES[monthDate.getMonth()]} ${monthDate.getFullYear()}`;
   const attendancePercent = calculateAttendancePercentage(monthSummary);
   const presentAndLateCount = monthSummary.present + monthSummary.late;
@@ -1051,11 +1065,7 @@ export function EmployeeAttendanceScreen({
               source={ATTENDANCE_BANNER_IMAGE}
               resizeMode="cover"
               style={styles.overviewBanner}>
-              <LinearGradient
-                colors={['rgba(18, 20, 58, 0.25)', 'rgba(18, 20, 58, 0.84)']}
-                locations={[0, 1]}
-                style={StyleSheet.absoluteFillObject}
-              />
+              <View style={styles.overviewBannerOverlay} />
               <Text style={styles.overviewBannerTitle}>
                 Your {MONTH_NAMES[today.getMonth()]}
               </Text>
@@ -1066,28 +1076,41 @@ export function EmployeeAttendanceScreen({
 
             <View style={styles.overviewBody}>
               <View style={styles.todayStrip}>
-                <View style={styles.todayStripItem}>
-                  <Text style={styles.todayStripLabel}>In</Text>
-                  <Text style={styles.todayStripValue}>
-                    {formatClock(todayRecord?.summary.firstIn ?? null)}
-                  </Text>
-                </View>
-                <View style={styles.todayStripDivider} />
-                <View style={styles.todayStripItem}>
-                  <Text style={styles.todayStripLabel}>Out</Text>
-                  <Text style={styles.todayStripValue}>
-                    {formatClock(todayRecord?.summary.lastOut ?? null)}
-                  </Text>
-                </View>
-                <View style={styles.todayStripStatus}>
-                  {todayRecord ? (
-                    <StatusBadge status={todayRecord.status} />
-                  ) : (
-                    <View style={styles.heroStatusBadge}>
-                      <Text style={styles.heroStatusText}>Not marked</Text>
+                {isTodayOff ? (
+                  <View style={styles.todayOffRow}>
+                    <Text style={styles.todayOffLabel}>
+                      {todayResolved?.status === 'Holiday' ? 'Holiday' : 'Weekend'}
+                    </Text>
+                    <View style={styles.todayOffBadge}>
+                      <Text style={styles.todayOffBadgeText}>No shift today</Text>
                     </View>
-                  )}
-                </View>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.todayStripItem}>
+                      <Text style={styles.todayStripLabel}>In</Text>
+                      <Text style={styles.todayStripValue}>
+                        {formatClock(todayRecord?.summary.firstIn ?? null)}
+                      </Text>
+                    </View>
+                    <View style={styles.todayStripDivider} />
+                    <View style={styles.todayStripItem}>
+                      <Text style={styles.todayStripLabel}>Out</Text>
+                      <Text style={styles.todayStripValue}>
+                        {formatClock(todayRecord?.summary.lastOut ?? null)}
+                      </Text>
+                    </View>
+                    <View style={styles.todayStripStatus}>
+                      {todayRecord ? (
+                        <StatusBadge status={todayRecord.status} />
+                      ) : (
+                        <View style={styles.heroStatusBadge}>
+                          <Text style={styles.heroStatusText}>Not marked</Text>
+                        </View>
+                      )}
+                    </View>
+                  </>
+                )}
               </View>
 
               <View style={styles.overviewSection}>
@@ -1133,7 +1156,7 @@ export function EmployeeAttendanceScreen({
                               styles.weekDayDot,
                               {
                                 backgroundColor: isSelected
-                                  ? '#FFFFFF'
+                                  ? ThemeColors.charcoal
                                   : dotColor ?? 'transparent',
                               },
                             ]}
@@ -1635,7 +1658,7 @@ function AttendanceAction({
       accessibilityLabel={label}
       style={styles.navListRow}>
       <View style={styles.navListIcon}>
-        <AppSymbol name={icon} color={ThemeColors.primary} size={18} />
+        <AppSymbol name={icon} color={ThemeColors.charcoal} size={18} />
       </View>
       <Text style={styles.navListLabel}>{label}</Text>
       <AppSymbol name="chevron-right" color={AttendancePalette.secondaryText} size={16} />
@@ -1706,13 +1729,12 @@ function RequestFormModal({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.modalScrollContent}>
-            <FormLabel text="Date" />
-            <FormInput
+            <DateField
+              label="Date"
               value={correctionDate}
-              onChangeText={onCorrectionDateChange}
-              placeholder="YYYY-MM-DD"
+              onChange={onCorrectionDateChange}
+              maximumDate={startOfDay(new Date())}
               accessibilityLabel="Attendance date"
-              keyboardType="numbers-and-punctuation"
             />
             <FormLabel text="Punch issue" />
             <OptionChips
@@ -1881,11 +1903,16 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   screenContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112, gap: 18 },
   overviewContent: { paddingBottom: 112 },
-  overviewBanner: { width: '100%', height: 164, paddingHorizontal: 20, paddingBottom: 38, justifyContent: 'flex-end', borderBottomLeftRadius: 20, borderBottomRightRadius: 20, overflow: 'hidden' },
-  overviewBannerTitle: { color: '#FFFFFF', fontSize: 26, lineHeight: 32, fontFamily: 'Inter_700Bold' },
-  overviewBannerSubtitle: { marginTop: 3, color: 'rgba(255,255,255,0.88)', fontSize: 14, fontFamily: 'Inter_500Medium' },
+  overviewBanner: { width: '100%', height: 164, paddingHorizontal: 20, paddingBottom: 38, justifyContent: 'flex-end', backgroundColor: ThemeColors.charcoal, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, overflow: 'hidden' },
+  overviewBannerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: ThemeColors.charcoalOverlay65 },
+  overviewBannerTitle: { color: ThemeColors.white, fontSize: 26, lineHeight: 32, fontFamily: 'Inter_700Bold' },
+  overviewBannerSubtitle: { marginTop: 3, color: ThemeColors.whiteOverlayStrong, fontSize: 14, fontFamily: 'Inter_500Medium' },
   overviewBody: { paddingHorizontal: 20, gap: 20 },
   todayStrip: { marginTop: -24, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', borderRadius: 16, borderWidth: 1, borderColor: AttendancePalette.border, backgroundColor: AttendancePalette.card },
+  todayOffRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  todayOffLabel: { color: AttendancePalette.dark, fontSize: 17, fontFamily: 'Inter_700Bold' },
+  todayOffBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: ThemeColors.tint },
+  todayOffBadgeText: { color: AttendancePalette.secondaryText, fontSize: 12, fontFamily: 'Inter_600SemiBold' },
   todayStripItem: { flex: 1, gap: 2 },
   todayStripLabel: { color: AttendancePalette.secondaryText, fontSize: 11, fontFamily: 'Inter_500Medium' },
   todayStripValue: { color: AttendancePalette.dark, fontSize: 15, fontFamily: 'Inter_700Bold' },
@@ -1896,11 +1923,11 @@ const styles = StyleSheet.create({
   weekStripCard: { padding: 14, gap: 14, borderRadius: 16, borderWidth: 1, borderColor: AttendancePalette.border, backgroundColor: AttendancePalette.card },
   weekStripRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
   weekDayCell: { flex: 1, paddingVertical: 8, alignItems: 'center', gap: 4, borderRadius: 12 },
-  weekDayCellSelected: { backgroundColor: ThemeColors.primary },
+  weekDayCellSelected: { backgroundColor: ThemeColors.lime },
   weekDayCellFuture: { opacity: 0.35 },
   weekDayLetter: { color: AttendancePalette.secondaryText, fontSize: 11, fontFamily: 'Inter_500Medium' },
   weekDayNum: { color: AttendancePalette.dark, fontSize: 14, fontFamily: 'Inter_700Bold' },
-  weekDayTextSelected: { color: '#FFFFFF' },
+  weekDayTextSelected: { color: ThemeColors.charcoal },
   weekDayDot: { width: 5, height: 5, borderRadius: 3 },
   weekPunchPanel: { paddingTop: 12, borderTopWidth: 1, borderTopColor: AttendancePalette.border, gap: 8 },
   weekPunchHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -1915,9 +1942,9 @@ const styles = StyleSheet.create({
   weekNoPunchesText: { color: AttendancePalette.secondaryText, fontSize: 13, fontFamily: 'Inter_400Regular' },
   navListCard: { borderRadius: 16, borderWidth: 1, borderColor: AttendancePalette.border, backgroundColor: AttendancePalette.card, overflow: 'hidden' },
   navListRow: { minHeight: 54, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  navListIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: ThemeColors.tint },
+  navListIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: ThemeColors.lime },
   navListLabel: { flex: 1, color: AttendancePalette.dark, fontSize: 15, fontFamily: 'Inter_600SemiBold' },
-  navListDivider: { height: 1, marginLeft: 60, backgroundColor: AttendancePalette.border },
+  navListDivider: { height: 1, marginHorizontal: 14, backgroundColor: AttendancePalette.border },
   pageHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
   backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: AttendancePalette.border, backgroundColor: AttendancePalette.card },
   pageTitle: { flex: 1, color: AttendancePalette.dark, fontSize: 22, lineHeight: 28, fontFamily: 'Inter_700Bold' },

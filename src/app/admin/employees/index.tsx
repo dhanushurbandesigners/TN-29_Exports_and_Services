@@ -1,35 +1,145 @@
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AttendancePalette } from '@/constants/theme';
+import { DateField, formatDisplayDate } from '@/components/ui/date-field';
+import { ThemeColors } from '@/constants/theme';
 import { useAppStore } from '@/store/app-store';
 
-type EmployeeFilter = 'All' | 'Active' | 'Inactive';
+type StatusFilter = 'All' | 'Active' | 'Inactive';
+type JoiningFilter = 'Anytime' | 'Last 90 days' | 'This year' | 'Earlier';
+type SortOption = 'Name' | 'ID' | 'Newest';
 
-const FILTERS: EmployeeFilter[] = ['All', 'Active', 'Inactive'];
+type FilterState = {
+  department: string;
+  designation: string;
+  status: StatusFilter;
+  joining: JoiningFilter;
+  joinedAfter: string;
+  sort: SortOption;
+};
+
+const DEFAULT_FILTERS: FilterState = {
+  department: 'All',
+  designation: 'All',
+  status: 'All',
+  joining: 'Anytime',
+  joinedAfter: '',
+  sort: 'Name',
+};
+
+const STATUS_OPTIONS: StatusFilter[] = ['All', 'Active', 'Inactive'];
+const JOINING_OPTIONS: JoiningFilter[] = ['Anytime', 'Last 90 days', 'This year', 'Earlier'];
+const SORT_OPTIONS: SortOption[] = ['Name', 'ID', 'Newest'];
+
+const SYMBOLS = {
+  filter: { ios: 'line.3.horizontal.decrease.circle', android: 'tune', web: 'tune' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
+  chevron: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+} as const;
+
+function matchesJoiningFilter(joiningDate: string, filter: JoiningFilter, now: Date): boolean {
+  if (filter === 'Anytime') return true;
+  const parsed = new Date(`${joiningDate.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return false;
+
+  if (filter === 'Last 90 days') {
+    const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90);
+    return parsed >= cutoff;
+  }
+  if (filter === 'This year') {
+    return parsed.getFullYear() === now.getFullYear();
+  }
+  return parsed.getFullYear() < now.getFullYear();
+}
 
 export default function AdminEmployeesScreen() {
+  const insets = useSafeAreaInsets();
   const employees = useAppStore((state) => state.employees);
   const hasHydrated = useAppStore((state) => state.hasHydrated);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<EmployeeFilter>('All');
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [draftFilters, setDraftFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  const now = useMemo(() => new Date(), []);
+
+  const departments = useMemo(
+    () => [
+      'All',
+      ...Array.from(new Set(employees.map((employee) => employee.department).filter(Boolean))).sort(),
+    ],
+    [employees],
+  );
+
+  const designations = useMemo(
+    () => [
+      'All',
+      ...Array.from(
+        new Set(employees.map((employee) => employee.designation).filter(Boolean)),
+      ).sort(),
+    ],
+    [employees],
+  );
+
+  const activeCount = useMemo(
+    () => employees.filter((employee) => employee.isActive).length,
+    [employees],
+  );
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: keyof FilterState; label: string }[] = [];
+    if (filters.department !== 'All') {
+      chips.push({ key: 'department', label: filters.department });
+    }
+    if (filters.designation !== 'All') {
+      chips.push({ key: 'designation', label: filters.designation });
+    }
+    if (filters.status !== 'All') {
+      chips.push({ key: 'status', label: filters.status });
+    }
+    if (filters.joining !== 'Anytime') {
+      chips.push({ key: 'joining', label: filters.joining });
+    }
+    if (filters.joinedAfter) {
+      chips.push({
+        key: 'joinedAfter',
+        label: `Joined ≥ ${formatDisplayDate(filters.joinedAfter)}`,
+      });
+    }
+    if (filters.sort !== 'Name') {
+      chips.push({ key: 'sort', label: `Sort: ${filters.sort}` });
+    }
+    return chips;
+  }, [filters]);
 
   const filteredEmployees = useMemo(() => {
     const search = query.trim().toLowerCase();
     return employees
       .filter((employee) => {
-        if (filter === 'Active' && !employee.isActive) return false;
-        if (filter === 'Inactive' && employee.isActive) return false;
+        if (filters.department !== 'All' && employee.department !== filters.department) {
+          return false;
+        }
+        if (filters.designation !== 'All' && employee.designation !== filters.designation) {
+          return false;
+        }
+        if (filters.status === 'Active' && !employee.isActive) return false;
+        if (filters.status === 'Inactive' && employee.isActive) return false;
+        if (!matchesJoiningFilter(employee.joiningDate, filters.joining, now)) return false;
+        if (filters.joinedAfter && employee.joiningDate < filters.joinedAfter) return false;
         if (!search) return true;
         return [
           employee.name,
@@ -39,25 +149,64 @@ export default function AdminEmployeesScreen() {
           employee.email,
         ].some((value) => value.toLowerCase().includes(search));
       })
-      .sort((left, right) => left.name.localeCompare(right.name));
-  }, [employees, filter, query]);
+      .sort((left, right) => {
+        if (filters.sort === 'ID') {
+          return left.employeeId.localeCompare(right.employeeId);
+        }
+        if (filters.sort === 'Newest') {
+          return right.joiningDate.localeCompare(left.joiningDate);
+        }
+        return left.name.localeCompare(right.name);
+      });
+  }, [employees, filters, now, query]);
+
+  function openFilterSheet() {
+    setDraftFilters(filters);
+    setFilterOpen(true);
+  }
+
+  function applyFilters() {
+    setFilters(draftFilters);
+    setFilterOpen(false);
+  }
+
+  function clearDraftFilters() {
+    setDraftFilters(DEFAULT_FILTERS);
+  }
+
+  function clearAllFilters() {
+    setQuery('');
+    setFilters(DEFAULT_FILTERS);
+    setDraftFilters(DEFAULT_FILTERS);
+  }
+
+  function removeFilterChip(key: keyof FilterState) {
+    setFilters((current) => ({
+      ...current,
+      [key]: DEFAULT_FILTERS[key],
+    }));
+  }
 
   if (!hasHydrated) {
     return (
       <SafeAreaView style={styles.loadingScreen} edges={['top', 'left', 'right']}>
-        <ActivityIndicator color={AttendancePalette.primary} size="large" />
+        <StatusBar style="dark" backgroundColor={ThemeColors.background} />
+        <ActivityIndicator color={ThemeColors.charcoal} size="large" />
         <Text style={styles.loadingText}>Loading employee records…</Text>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
+    <View style={styles.screen}>
+      <StatusBar style="dark" backgroundColor={ThemeColors.background} />
+
+      <View style={[styles.headerBlock, { paddingTop: insets.top + 14 }]}>
         <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>ADMINISTRATION</Text>
           <Text style={styles.title}>Employees</Text>
-          <Text style={styles.subtitle}>Manage employee records and access.</Text>
+          <Text style={styles.headerCount}>
+            {employees.length} {employees.length === 1 ? 'person' : 'people'} · {activeCount} active
+          </Text>
         </View>
         <Pressable
           onPress={() => router.push('/admin/employees/form')}
@@ -68,50 +217,65 @@ export default function AdminEmployeesScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.summaryCard}>
-        <Text style={styles.summaryCount}>{employees.length}</Text>
-        <Text style={styles.summaryLabel}>Employee records</Text>
-        <Text style={styles.summaryMeta}>
-          {employees.filter((employee) => employee.isActive).length} active
-        </Text>
+      <View style={styles.searchRow}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search name, ID or department"
+          placeholderTextColor={ThemeColors.secondaryText}
+          style={styles.searchInput}
+          accessibilityLabel="Search employee records"
+          returnKeyType="search"
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+        />
+        <Pressable
+          onPress={openFilterSheet}
+          style={({ pressed }) => [styles.filterTrigger, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Filter employees, ${activeFilterChips.length} active`}>
+          <SymbolView
+            name={SYMBOLS.filter}
+            tintColor={ThemeColors.charcoal}
+            size={18}
+          />
+          <Text style={styles.filterTriggerText}>Filter</Text>
+          {activeFilterChips.length > 0 ? (
+            <View style={styles.filterCountBadge}>
+              <Text style={styles.filterCountText}>{activeFilterChips.length}</Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search name, ID, department or email"
-        placeholderTextColor={AttendancePalette.secondaryText}
-        style={styles.searchInput}
-        accessibilityLabel="Search employee records"
-        returnKeyType="search"
-        autoCapitalize="none"
-        clearButtonMode="while-editing"
-      />
-
-      <View style={styles.filters} accessibilityRole="tablist">
-        {FILTERS.map((item) => {
-          const selected = filter === item;
-          return (
+      {activeFilterChips.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.activeChipsRow}
+          style={styles.activeChipsScroll}>
+          {activeFilterChips.map((chip) => (
             <Pressable
-              key={item}
-              onPress={() => setFilter(item)}
-              style={[styles.filterButton, selected && styles.filterButtonSelected]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`${item} employee records`}>
-              <Text style={[styles.filterText, selected && styles.filterTextSelected]}>
-                {item}
-              </Text>
+              key={chip.key}
+              onPress={() => removeFilterChip(chip.key)}
+              style={({ pressed }) => [styles.activeChip, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${chip.label} filter`}>
+              <Text style={styles.activeChipText}>{chip.label}</Text>
+              <SymbolView name={SYMBOLS.close} tintColor={ThemeColors.white} size={12} />
             </Pressable>
-          );
-        })}
-      </View>
+          ))}
+        </ScrollView>
+      ) : null}
 
       <FlatList
         data={filteredEmployees}
         keyExtractor={(employee) => employee.key}
         style={styles.list}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: Math.max(96, insets.bottom + 84) },
+        ]}
         ItemSeparatorComponent={EmployeeSeparator}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -123,9 +287,9 @@ export default function AdminEmployeesScreen() {
                 params: { employeeKey: item.key },
               })
             }
-            style={({ pressed }) => [styles.employeeCard, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.employeeRow, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`${item.name}, ${item.employeeId}, ${item.isActive ? 'active' : 'inactive'}`}>
+            accessibilityLabel={`${item.name}, ${item.employeeId}, ${item.department}`}>
             <View style={styles.employeeAvatar}>
               <Text style={styles.employeeInitials}>
                 {item.name
@@ -140,42 +304,159 @@ export default function AdminEmployeesScreen() {
                 <Text style={styles.employeeName} numberOfLines={1}>
                   {item.name}
                 </Text>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    item.isActive ? styles.activeBadge : styles.inactiveBadge,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.statusText,
-                      item.isActive ? styles.activeText : styles.inactiveText,
-                    ]}>
-                    {item.isActive ? 'Active' : 'Inactive'}
-                  </Text>
-                </View>
+                {!item.isActive ? (
+                  <View style={styles.inactiveBadge}>
+                    <Text style={styles.inactiveText}>Inactive</Text>
+                  </View>
+                ) : null}
               </View>
               <Text style={styles.employeeMeta} numberOfLines={1}>
                 {item.employeeId} · {item.department}
               </Text>
-              <Text style={styles.employeeEmail} numberOfLines={1}>
-                {item.email}
-              </Text>
             </View>
-            <Text style={styles.chevron} accessibilityElementsHidden>
-              ›
-            </Text>
+            <SymbolView name={SYMBOLS.chevron} tintColor={ThemeColors.secondaryText} size={16} />
           </Pressable>
         )}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No employees found</Text>
-            <Text style={styles.emptyMessage}>
-              Adjust the search or status filter and try again.
-            </Text>
+            <Text style={styles.emptyTitle}>No one matches</Text>
+            <Pressable
+              onPress={clearAllFilters}
+              style={({ pressed }) => [styles.clearEmptyButton, pressed && styles.pressed]}
+              accessibilityRole="button">
+              <Text style={styles.clearEmptyText}>Clear filters</Text>
+            </Pressable>
           </View>
         }
       />
-    </SafeAreaView>
+
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFilterOpen(false)}
+        statusBarTranslucent>
+        <View style={styles.sheetBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterOpen(false)} />
+          <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Filter &amp; sort</Text>
+              <Pressable
+                onPress={() => setFilterOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close filters"
+                style={styles.sheetClose}>
+                <SymbolView name={SYMBOLS.close} tintColor={ThemeColors.charcoal} size={18} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.sheetScroll}>
+              <FilterSection
+                label="Department"
+                options={departments}
+                selected={draftFilters.department}
+                onSelect={(department) =>
+                  setDraftFilters((current) => ({ ...current, department }))
+                }
+              />
+              <FilterSection
+                label="Designation"
+                options={designations}
+                selected={draftFilters.designation}
+                onSelect={(designation) =>
+                  setDraftFilters((current) => ({ ...current, designation }))
+                }
+              />
+              <FilterSection
+                label="Status"
+                options={STATUS_OPTIONS}
+                selected={draftFilters.status}
+                onSelect={(status) =>
+                  setDraftFilters((current) => ({ ...current, status }))
+                }
+              />
+              <FilterSection
+                label="Joining date"
+                options={JOINING_OPTIONS}
+                selected={draftFilters.joining}
+                onSelect={(joining) =>
+                  setDraftFilters((current) => ({ ...current, joining }))
+                }
+              />
+              <DateField
+                label="Joined on or after"
+                value={draftFilters.joinedAfter}
+                maximumDate={now}
+                allowClear
+                onChange={(joinedAfter) =>
+                  setDraftFilters((current) => ({ ...current, joinedAfter }))
+                }
+              />
+              <FilterSection
+                label="Sort"
+                options={SORT_OPTIONS}
+                selected={draftFilters.sort}
+                onSelect={(sort) =>
+                  setDraftFilters((current) => ({ ...current, sort }))
+                }
+              />
+            </ScrollView>
+
+            <View style={styles.sheetFooter}>
+              <Pressable
+                onPress={clearDraftFilters}
+                style={({ pressed }) => [styles.clearAllButton, pressed && styles.pressed]}
+                accessibilityRole="button">
+                <Text style={styles.clearAllText}>Clear all</Text>
+              </Pressable>
+              <Pressable
+                onPress={applyFilters}
+                style={({ pressed }) => [styles.applyButton, pressed && styles.pressed]}
+                accessibilityRole="button">
+                <Text style={styles.applyText}>Apply</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function FilterSection<T extends string>({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  options: T[];
+  selected: T;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <View style={styles.filterGroup}>
+      <Text style={styles.filterGroupLabel}>{label}</Text>
+      <View style={styles.filterChipsWrap}>
+        {options.map((option) => {
+          const isSelected = selected === option;
+          return (
+            <Pressable
+              key={option}
+              onPress={() => onSelect(option)}
+              style={[styles.sheetChip, isSelected && styles.sheetChipSelected]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: isSelected }}>
+              <Text style={[styles.sheetChipText, isSelected && styles.sheetChipTextSelected]}>
+                {option}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -186,122 +467,123 @@ function EmployeeSeparator() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: AttendancePalette.background,
+    backgroundColor: ThemeColors.background,
   },
   loadingScreen: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: AttendancePalette.background,
+    backgroundColor: ThemeColors.background,
   },
   loadingText: {
-    color: AttendancePalette.secondaryText,
+    color: ThemeColors.secondaryText,
     fontSize: 15,
   },
-  header: {
+  headerBlock: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 14,
+    paddingBottom: 10,
+    backgroundColor: ThemeColors.background,
   },
   headerCopy: {
     flex: 1,
-  },
-  eyebrow: {
-    color: AttendancePalette.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
+    gap: 3,
   },
   title: {
-    marginTop: 3,
-    color: AttendancePalette.text,
-    fontSize: 25,
+    color: ThemeColors.charcoal,
+    fontSize: 26,
     fontWeight: '700',
   },
-  subtitle: {
-    marginTop: 3,
-    color: AttendancePalette.secondaryText,
+  headerCount: {
+    color: ThemeColors.secondaryText,
     fontSize: 14,
+    fontWeight: '500',
   },
   addButton: {
-    minHeight: 44,
+    minHeight: 40,
     justifyContent: 'center',
-    paddingHorizontal: 15,
-    borderRadius: 13,
-    backgroundColor: AttendancePalette.primary,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.lime,
   },
   addButtonText: {
-    color: AttendancePalette.card,
-    fontSize: 15,
+    color: ThemeColors.charcoal,
+    fontSize: 14,
     fontWeight: '700',
   },
-  summaryCard: {
+  searchRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 9,
-    marginHorizontal: 20,
-    marginBottom: 14,
-    padding: 14,
-    borderRadius: 15,
-    backgroundColor: AttendancePalette.card,
-    borderWidth: 1,
-    borderColor: AttendancePalette.border,
-  },
-  summaryCount: {
-    color: AttendancePalette.primary,
-    fontSize: 23,
-    fontWeight: '700',
-  },
-  summaryLabel: {
-    flex: 1,
-    color: AttendancePalette.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  summaryMeta: {
-    color: AttendancePalette.present,
-    fontSize: 13,
-    fontWeight: '600',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   searchInput: {
-    minHeight: 48,
-    marginHorizontal: 20,
+    flex: 1,
+    minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 13,
-    backgroundColor: AttendancePalette.card,
+    borderRadius: 12,
+    backgroundColor: ThemeColors.card,
     borderWidth: 1,
-    borderColor: AttendancePalette.border,
-    color: AttendancePalette.text,
-    fontSize: 15,
+    borderColor: ThemeColors.border,
+    color: ThemeColors.text,
+    fontSize: 14,
   },
-  filters: {
+  filterTrigger: {
+    minHeight: 44,
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingTop: 13,
-    paddingBottom: 8,
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: ThemeColors.card,
+    borderWidth: 1,
+    borderColor: ThemeColors.border,
   },
-  filterButton: {
-    minHeight: 36,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: AttendancePalette.neutralTint,
-  },
-  filterButtonSelected: {
-    backgroundColor: AttendancePalette.primary,
-  },
-  filterText: {
-    color: AttendancePalette.secondaryText,
+  filterTriggerText: {
+    color: ThemeColors.charcoal,
     fontSize: 13,
     fontWeight: '600',
   },
-  filterTextSelected: {
-    color: AttendancePalette.card,
+  filterCountBadge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.lime,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterCountText: {
+    color: ThemeColors.charcoal,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  activeChipsScroll: {
+    flexGrow: 0,
+  },
+  activeChipsRow: {
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  activeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.charcoal,
+  },
+  activeChipText: {
+    color: ThemeColors.white,
+    fontSize: 12,
+    fontWeight: '600',
   },
   list: {
     flex: 1,
@@ -309,100 +591,190 @@ const styles = StyleSheet.create({
   listContent: {
     flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: 6,
-    paddingBottom: 100,
+    paddingTop: 4,
   },
-  employeeCard: {
-    minHeight: 86,
+  employeeRow: {
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
-    borderRadius: 15,
-    backgroundColor: AttendancePalette.card,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: ThemeColors.card,
     borderWidth: 1,
-    borderColor: AttendancePalette.border,
+    borderColor: ThemeColors.border,
   },
   employeeAvatar: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
-    backgroundColor: AttendancePalette.tint,
+    borderRadius: 20,
+    backgroundColor: ThemeColors.border,
   },
   employeeInitials: {
-    color: AttendancePalette.primary,
-    fontSize: 15,
+    color: ThemeColors.charcoal,
+    fontSize: 14,
     fontWeight: '700',
   },
   employeeCopy: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
   },
   employeeName: {
-    flex: 1,
-    color: AttendancePalette.text,
-    fontSize: 16,
+    flexShrink: 1,
+    color: ThemeColors.text,
+    fontSize: 15,
     fontWeight: '700',
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  activeBadge: {
-    backgroundColor: AttendancePalette.presentTint,
   },
   inactiveBadge: {
-    backgroundColor: AttendancePalette.neutralTint,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  activeText: {
-    color: AttendancePalette.present,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: ThemeColors.neutralTint,
   },
   inactiveText: {
-    color: AttendancePalette.secondaryText,
+    color: ThemeColors.secondaryText,
+    fontSize: 11,
+    fontWeight: '600',
   },
   employeeMeta: {
-    color: AttendancePalette.secondaryText,
+    color: ThemeColors.secondaryText,
     fontSize: 13,
-  },
-  employeeEmail: {
-    color: AttendancePalette.secondaryText,
-    fontSize: 13,
-  },
-  chevron: {
-    color: AttendancePalette.secondaryText,
-    fontSize: 24,
   },
   separator: {
-    height: 9,
+    height: 8,
   },
   emptyState: {
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 42,
+    paddingVertical: 48,
+    gap: 12,
   },
   emptyTitle: {
-    color: AttendancePalette.text,
-    fontSize: 17,
+    color: ThemeColors.text,
+    fontSize: 16,
     fontWeight: '700',
   },
-  emptyMessage: {
-    marginTop: 6,
-    color: AttendancePalette.secondaryText,
+  clearEmptyButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.charcoal,
+  },
+  clearEmptyText: {
+    color: ThemeColors.white,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: ThemeColors.scrim,
+  },
+  sheet: {
+    maxHeight: '82%',
+    paddingTop: 18,
+    paddingHorizontal: 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    backgroundColor: ThemeColors.card,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: ThemeColors.border,
+  },
+  sheetTitle: {
+    color: ThemeColors.charcoal,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  sheetClose: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: ThemeColors.neutralTint,
+  },
+  sheetScroll: {
+    paddingVertical: 16,
+    gap: 18,
+  },
+  filterGroup: {
+    gap: 8,
+  },
+  filterGroupLabel: {
+    color: ThemeColors.charcoal,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  filterChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sheetChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: ThemeColors.neutralTint,
+  },
+  sheetChipSelected: {
+    backgroundColor: ThemeColors.charcoal,
+  },
+  sheetChipText: {
+    color: ThemeColors.secondaryText,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  sheetChipTextSelected: {
+    color: ThemeColors.white,
+  },
+  sheetFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: ThemeColors.border,
+  },
+  clearAllButton: {
+    flex: 1,
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: ThemeColors.card,
+    borderWidth: 1,
+    borderColor: ThemeColors.border,
+  },
+  clearAllText: {
+    color: ThemeColors.charcoal,
     fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
+    fontWeight: '600',
+  },
+  applyButton: {
+    flex: 1,
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: ThemeColors.charcoal,
+  },
+  applyText: {
+    color: ThemeColors.white,
+    fontSize: 14,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.82,
